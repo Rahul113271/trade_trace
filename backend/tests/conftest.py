@@ -4,6 +4,7 @@ from uuid import UUID
 import psycopg
 import pytest
 from app.seed import seed
+from app.migrations import migrate
 
 OPERATOR = UUID('30000000-0000-0000-0000-000000000001')
 FUNDER = UUID('30000000-0000-0000-0000-000000000002')
@@ -27,6 +28,7 @@ def db():
         conn.execute('DROP SCHEMA IF EXISTS private CASCADE')
         conn.execute((Path(__file__).parents[2] / 'database/10-schema.sql').read_text())
     with psycopg.connect(url) as conn:
+        migrate(conn)
         seed(conn, OPERATOR, FUNDER, AUDITOR)
     return url
 

@@ -58,6 +58,7 @@ def connection(user: UUID):
             if attempt or (exc.sqlstate and not exc.sqlstate.startswith('08') and exc.sqlstate != '53300'):
                 raise
     with conn:
+        conn.execute("SELECT set_config('request.jwt.claim.sub', %s, true)", (str(user),))
         conn.execute("SELECT set_config('app.actor', %s, true)", (str(user),))
         conn.execute("SET LOCAL statement_timeout='10s'")
         conn.execute("SET LOCAL lock_timeout='5s'")

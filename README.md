@@ -1,5 +1,10 @@
 # TradeTrace
 
+Database hardening work: see [baseline audit](docs/AUDIT.md) and
+[RLS policy matrix and versioned migrations](docs/DATABASE.md).
+The original hosted setup below describes the pre-upgrade environment; local
+migration tests do not mean that hosted migrations have been applied.
+
 Local full-stack starter for the simulated settlement workflow. Source lives in your
 `tradetrance` project folder. React + TypeScript, Supabase Auth, FastAPI/Psycopg 3,
 PostgreSQL posting functions, and an independently credentialed scikit-learn worker.

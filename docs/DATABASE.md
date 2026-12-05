@@ -1,0 +1,79 @@
+# Database access and migrations
+
+## Policy matrix
+
+All business tables use ENABLE and FORCE ROW LEVEL SECURITY. `tt_app` has no
+direct table permissions. Users reach scoped views and approved posting functions.
+The non-login, non-BYPASSRLS owner is itself constrained by the following policies.
+Roles describe permissions in `private.permissions`, not email strings or editable
+user metadata. S = scoped SELECT; I/U = internal INSERT/UPDATE through a function;
+dash = deny. DELETE is denied for every business role.
+
+| Table | Operator | Funding operator | Auditor |
+|---|---|---|---|
+| permissions | S: own grants | S: own grants | S: own grants |
+| trades | S / U: assigned settlement | S: assigned reads | S: assigned reads |
+| accounts | S / U: assigned trade parties | S / U: funded target and reserve internally | S |
+| positions | S / I / U: assigned trade parties | S | S |
+| batches | S / I: assigned settlement | S / I: authorized funding | S |
+| entries | S / I: authorized batch | S / I: authorized batch | S |
+| attempts | S / I: assigned settlement | S | S |
+| scores | S | S | S |
+| requests | S / I / U: own authorized settlement | S / I / U: own authorized funding | No business writes |
+| write_limits | Own counter via limiter only | Own counter via limiter only | Own counter via limiter only |
+
+The limiter is operational bookkeeping; a denied write still consumes rate capacity.
+It does not give auditors business-write permission. Views can be narrower than
+internal policies: reserve access needed for posting is not exposed to a funder
+without an explicit read grant. There are no policies for creating/deleting trades,
+changing permissions, deleting batches or mutating ledger entries through the app.
+
+`tt_model` owns the feature view and score-save function, with SELECT on feature
+source tables and INSERT on scores only. `tt_scorer` can only use that view/function.
+`tt_integrity` owns the deferred balance checker and can read the complete journal,
+so checking cannot accidentally sum only the caller's visible side of a transfer.
+Neither system role has LOGIN, BYPASSRLS, or permission to move cash/shares.
+
+FastAPI verifies JWT signatures/issuer/audience/expiry, then sets transaction-local
+`request.jwt.claim.sub`. `private.actor_id()` reads that verified subject (legacy
+`app.actor` fallback supports existing deployments). `(select private.actor_id())`
+is the init-plan form corresponding to `(select auth.uid())`; the private helper
+keeps a standalone PostgreSQL install independent of Supabase's auth schema.
+Never forward arbitrary client claims into these settings. Database credentials
+remain a trusted-server boundary: a holder of them can set session claims.
+
+Example policy (full executable SQL is in supabase/migrations):
+
+```sql
+CREATE POLICY attempt_post ON private.attempts FOR INSERT TO tt_owner
+WITH CHECK(actor=(select private.actor_id())
+           AND private.allowed('settle',trade_id));
+```
+
+The permissions primary key covers actor/permission/resource lookups. Buyer/seller,
+batch-account and existing journal/position indexes support policy joins.
+
+## Versioned upgrades
+
+`database/10-schema.sql` is the frozen original bootstrap for an empty database.
+After bootstrap, run `python scripts/migrate.py` with `MIGRATION_DATABASE_URL`
+provided securely to a migration administrator. Existing installations run only
+the migration runner; never rerun bootstrap or delete their data/volumes.
+SQL files are forward-only, applied under an advisory transaction lock, and
+recorded with normalized SHA-256 checksums in `private.schema_migrations`.
+Edited/missing applied files cause failure. A failed upgrade rolls back atomically.
+Keep backups and test an upgrade on a restored copy before applying it to hosting.
+
+No down migration silently drops data. A destructive change requires explicit
+owner approval. Restore rehearsals must provision `tt_owner`, `tt_app`,
+`tt_scorer`, `tt_model`, and `tt_integrity` on the target cluster first.
+
+## Evidence
+
+`backend/tests/test_rls.py` verifies FORCE on every table, outsider isolation even
+under SET ROLE tt_owner, cross-user access denial, auditor write denial, forged
+actor rejection, JWT-subject precedence and migration checksum protection.
+Existing posting tests retain direct-DML denial and scoring-role isolation checks.
+
+References: [PostgreSQL row security](https://www.postgresql.org/docs/17/ddl-rowsecurity.html),
+[Supabase RLS init-plan guidance](https://supabase.com/docs/guides/observability/advisors?queryGroups=lint&lint=0003_auth_rls_initplan).

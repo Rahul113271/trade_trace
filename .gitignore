@@ -13,3 +13,4 @@ models/*.json
 coverage.xml
 *.tsbuildinfo
 work/
+supabase/.temp/
