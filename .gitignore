@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+!.env.test.example
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+models/*.joblib
+models/*.json
+*.dump
+coverage.xml
+*.tsbuildinfo
+work/

@@ -1,0 +1,13 @@
+{
+  "version": "settlement-simulator-v2",
+  "seed": 20261202,
+  "rows": 5000,
+  "sha256": "402463ad921e15ecbca3cb78996221cb076d2d6b293c60e68c70654a38977b0c",
+  "source": "Fully synthetic. No real trades or exchange data.",
+  "excluded_targets": "Cancelled, rejected, and unresolved pre-deadline trades.",
+  "limitations": [
+    "Independent resources per trade; no shared-account contention.",
+    "Calendar-hour cycles are illustrative, not exchange business calendars.",
+    "Arrival and reliability distributions are assumptions."
+  ]
+}

@@ -1,0 +1,96 @@
+# Validation — updated 5 December 2026
+
+## Role dashboard and connection recovery update
+
+Subsequent session failure investigation found repeated ImmatureSignatureError
+rejections. Windows Time reported an unsynchronized local CMOS clock. Added a
+fixed 30-second JWT leeway for small timing differences, following PyJWT's clock
+skew mechanism. Signature, issuer, audience and required claims remain validated;
+the allowance also applies to expiry. Fifteen authentication tests passed,
+including small future iat/nbf acceptance, rejection at 120 seconds in the future,
+and rejection of expiry beyond the allowance. API restarted with the change.
+The clock-skew magnitude of the original rejected tokens was not captured, so
+fresh live sign-in is still needed to confirm resolution on this workstation.
+
+50 backend tests passed in the latest full run, including the new dashboard
+capability/scope checks, connection-establishment retry, and safe read-failure
+messages. No integration tests were skipped. TypeScript and the frontend
+production build passed. Live read-only checks of the consolidated dashboard
+function against hosted PostgreSQL returned the intended capabilities and data
+for operator, funding operator, and auditor. These checks used the configured
+actor UUIDs and do not constitute live password-sign-in browser tests.
+
+The local API was restarted; health returned OK and unauthenticated /dashboard
+access returned 401. The frontend now distinguishes role-specific landing views,
+displays the signed-in identity, hides unauthorized funding forms, and separates
+loading failures from empty datasets. Full fresh browser retesting remains needed.
+
+The prior logs contained connection failures without SQLSTATE. Read-only role
+checks succeeded, so an incorrect role grant was not reproduced. Consolidating
+three connections into one and retrying only connection establishment addresses
+transient connection failures without weakening authorization or replaying writes.
+
+## Earlier validation (2 December 2026)
+
+## Backend and database
+
+The latest full backend run passed 43 tests, with no skipped cases, against
+isolated PostgreSQL 17.7. It covered authentication, scope, role separation,
+concurrent retries, overspending prevention, rollback, rate limits, log handling,
+scoring isolation, dataset generation, and tree-model scoring.
+Two new recovery tests then passed separately: 45 passing checks across these runs.
+
+## Backup recovery
+
+A real pg_dump/pg_restore rehearsal restored a fresh local database containing
+3 batches and 11 journal entries (opening, funding, and settlement).
+Cash, shares, and journal totals reconciled. Original failed-request replay and
+settled-trade replay survived restore. Direct ledger insertion remained denied.
+A second restore into the populated target was correctly refused. The temporary
+restore database was removed after verification. Hosted Supabase disaster recovery
+and provider backups were not exercised by this local rehearsal.
+
+PostgreSQL 17.11 client tools were obtained from EDB's Windows binary archive;
+the published SHA-256 was verified before extraction. Tools are kept in the chat
+workspace's work/pg-clients directory. They were not installed system-wide.
+
+## Frontend and local runtime
+
+TypeScript and the Vite production build passed after adding model explanations
+and refreshing the selected trade timeline on Refresh. Browser visual inspection
+was previously blocked by declined origin permission; it has not been bypassed.
+The user reported successful role tests. A full fresh browser acceptance run,
+including expired-session recovery, remains unverified by the agent.
+
+## Dependencies
+
+Current npm production dependency audit: zero known vulnerabilities.
+Current pip-audit of the installed Python environment: no known vulnerabilities.
+These scans do not establish that the application is free of security defects.
+
+## Supabase and model
+
+Supabase Auth, private schema, dedicated roles, and verified PostgreSQL TLS are
+configured. Trade B was verified settled. The separate scorer wrote an open Trade C
+prediction using synthetic-settlement-hgb-v2 before its deadline; the operator's
+scoped view successfully read it. The model is pinned by SHA-256 in ignored local
+configuration. Settlement does not load or depend on the model.
+
+The corrected 5,000-row synthetic dataset was split chronologically, with unlabelled
+rows excluded and unavailable outcomes purged at partition boundaries. Training:
+2,868; validation: 954; test: 925. Validation selected histogram gradient boosting.
+Test ROC AUC: 0.8813; Brier loss: 0.1362. These are synthetic-only metrics.
+External real-data work is deferred at the user's request.
+
+## Remaining environment-specific work
+
+- User/browser check of current model display, Refresh, and session recovery.
+- Live Supabase signing-key rotation drill; test fixtures use controlled test keys.
+- Public hosting/domain, HTTPS, edge limits, monitoring, load tests, and operational
+  backup retention/recovery configuration if this demo is deployed publicly.
+- Docker Compose run on a machine with Docker Desktop (not installed here).
+- GitHub remote/CI execution (workflow prepared locally; no remote run claimed).
+
+Scoring remains an explicitly invoked independent worker, not a scheduled service.
+Funding batches appear in reconciliation; the trade timeline lists attempts/scores.
+The development demo is not a production-certified financial system.

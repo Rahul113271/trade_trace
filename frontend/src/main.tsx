@@ -1,0 +1,218 @@
+import { StrictMode, useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { createClient, type Session } from '@supabase/supabase-js'
+import { Activity, ArrowDownUp, CheckCircle2, ClipboardList, Landmark, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
+import './style.css'
+
+const url = import.meta.env.VITE_SUPABASE_URL
+const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+const configured = Boolean(url && key && !url.includes('YOUR-PROJECT'))
+const supabase = configured ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: true } }) : null
+const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+type Trade = { id: string; label: string; buyer: string; seller: string; symbol: string; quantity: number; price_paise: number; deadline: string; status: string; can_settle: boolean }
+type Account = { id: string; name: string; cash_paise: number; can_fund: boolean }
+type Attempt = { id: number; outcome: string; created_at: string; cash_shortfall_paise: number; shares_shortfall: number; request_id: string; batch_id: string | null }
+type Score = { id: number; probability: number; model_version: string; snapshot_at: string; scored_at: string; features?: { cash_coverage: number; share_coverage: number; hours_remaining: number; resources_sufficient_at_snapshot?: boolean; explanation_method?: string; outside_training_range?: string[]; factors?: { feature: string; direction: string; reference_value?: number; risk_difference_percentage_points?: number }[]; evaluation?: { roc_auc: number; brier_score: number } } }
+type Timeline = { attempts: Attempt[]; scores: Score[] }
+type Batch = { id: string; kind: string; balanced: boolean; cash_entries: number; securities_entries: number }
+type Report = { balances: { account_id: string; asset: string; balance: number; journal_balance: number; matches: boolean }[]; batches: Batch[] }
+type Capabilities = { can_settle: boolean; can_fund: boolean; can_read: boolean }
+type Dashboard = { actor_id: string; capabilities: Capabilities; trades: Trade[]; accounts: Account[]; report: Report }
+const money = (paise: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(paise / 100)
+const date = (value: string) => new Date(value).toLocaleString()
+let refreshing: Promise<Session | null> | null = null
+function renewSession() {
+  if (!refreshing) refreshing = (async () => {
+    const result = await supabase!.auth.refreshSession()
+    return result.error ? null : result.data.session
+  })().finally(() => { refreshing = null })
+  return refreshing
+}
+
+function App() {
+  const [session, setSession] = useState<Session | null>(null)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [trades, setTrades] = useState<Trade[]>([])
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [selected, setSelected] = useState('')
+  const [timeline, setTimeline] = useState<Timeline>({ attempts: [], scores: [] })
+  const [report, setReport] = useState<Report>({ balances: [], batches: [] })
+  const [tab, setTab] = useState('desk')
+  const [amount, setAmount] = useState('2000.00')
+  const [accountId, setAccountId] = useState('')
+  const [page, setPage] = useState(0)
+  const [capabilities, setCapabilities] = useState<Capabilities | null>(null)
+  const [loading, setLoading] = useState(false)
+  const activeUser = useRef<string | null>(null)
+  const loadVersion = useRef(0)
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
+  const role = capabilities?.can_settle ? (capabilities.can_fund ? 'Operator + funding' : 'Operator') : capabilities?.can_fund ? 'Funding operator' : capabilities?.can_read ? 'Auditor · read-only' : 'No assigned access'
+  const deskTitle = !capabilities ? 'Workspace' : capabilities.can_settle ? 'Settlement desk' : capabilities.can_fund ? 'Funding desk' : 'Trade history'
+  // Uncertain mutations retain their IDs until a definitive response. No tokens are persisted.
+  const [pending, setPending] = useState<Record<string, string>>({})
+  const trade = trades.find(t => t.id === selected)
+
+  useEffect(() => {
+    const listener = supabase?.auth.onAuthStateChange((event, next) => {
+      if (activeUser.current !== (next?.user.id || null)) {
+        activeUser.current = next?.user.id || null
+        loadVersion.current += 1
+        setCapabilities(null); setTrades([]); setAccounts([]); setTimeline({ attempts: [], scores: [] })
+        setReport({ balances: [], batches: [] }); setSelected(''); setAccountId(''); setPage(0); setTab('desk'); setNotice(''); setError('')
+      }
+      setSession(next)
+      if (event === 'SIGNED_IN') setError('')
+      if (next) {
+        try { setPending(JSON.parse(sessionStorage.getItem('tt-pending-' + next.user.id) || '{}')) }
+        catch { setPending({}) }
+      }
+      if (!next) { setTrades([]); setAccounts([]); setTimeline({ attempts: [], scores: [] }); setReport({ balances: [], batches: [] }); setPending({}); setSelected(''); setPage(0) }
+    })
+    return () => listener?.data.subscription.unsubscribe()
+  }, [])
+
+  async function api<T>(path: string, body?: object): Promise<T> {
+    const current = await supabase?.auth.getSession()
+    const token = current?.data.session?.access_token
+    if (!token) throw new Error('Please sign in again.')
+    const send = (accessToken: string) => fetch(apiUrl + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { Authorization: 'Bearer ' + accessToken, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(30000)
+    })
+    let res = await send(token)
+    if (res.status === 401) {
+      const latest = (await supabase!.auth.getSession()).data.session
+      if (!latest || latest.user.id !== current?.data.session?.user.id) throw new Error('Session changed. Please reload.')
+      const renewed = latest.access_token !== token ? latest : await renewSession()
+      if (!renewed || renewed.user.id !== current?.data.session?.user.id) throw new Error('Session expired. Sign out and sign in again.')
+      // Retry at most once, preserving the original mutation body and request ID.
+      res = await send(renewed.access_token)
+      if (res.status === 401) throw new Error('Session could not be verified. Sign out and sign in again.')
+    }
+    if ((await supabase!.auth.getSession()).data.session?.user.id !== current?.data.session?.user.id) throw new Error('Session changed. Please reload.')
+    const data = await res.json()
+    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The request was rejected. Check the input.')
+    return data as T
+  }
+
+  async function refresh() {
+    const user = activeUser.current
+    if (!user) return
+    const version = ++loadVersion.current
+    setLoading(true); setError('')
+    try {
+    const suffix = '?limit=50&offset=' + page * 50
+    const data = await api<Dashboard>('/dashboard' + suffix)
+    if (version !== loadVersion.current || user !== activeUser.current || data.actor_id !== user) return
+    const { trades: ts, accounts: ac, report: rep } = data
+    if (!capabilities) setTab(data.capabilities.can_settle || data.capabilities.can_fund ? 'desk' : 'reconciliation')
+    setCapabilities(data.capabilities); setTrades(ts); setAccounts(ac); setReport(rep)
+    setSelected(previous => ts.some(t => t.id === previous) ? previous : ts[0]?.id || '')
+    setAccountId(previous => ac.some(a => a.id === previous && a.can_fund) ? previous : ac.find(a => a.can_fund)?.id || '')
+    // Refresh the current timeline too: the independent worker may have saved a
+    // newer score without changing the selected trade or the signed-in user.
+    if (selected && ts.some(t => t.id === selected)) {
+      const detail = await api<Timeline>('/trades/' + selected + '/timeline')
+      if (version === loadVersion.current && user === activeUser.current && selected === selectedRef.current) setTimeline(detail)
+    }
+    } catch (e) {
+      if (version === loadVersion.current && user === activeUser.current) setError(e instanceof Error ? e.message : 'Could not load your workspace. Please refresh.')
+    } finally {
+      if (version === loadVersion.current) setLoading(false)
+    }
+  }
+  useEffect(() => { if (session) refresh().catch(e => setError(e.message)) }, [session?.user.id, page])
+  useEffect(() => {
+    let active = true
+    setTimeline({ attempts: [], scores: [] })
+    if (session && selected) api<Timeline>('/trades/' + selected + '/timeline').then(t => { if (active) setTimeline(t) }).catch(e => { if (active) setError(e.message) })
+    return () => { active = false }
+  }, [selected, session?.user.id])
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true); setError(''); setNotice('')
+    try { await action() } catch (e) { setError(e instanceof Error ? e.message : 'Request failed') } finally { setBusy(false) }
+  }
+
+  async function mutation(path: string, body: object = {}) {
+    const identity = path + JSON.stringify(body)
+    const requestId = pending[identity] || crypto.randomUUID()
+    const nextPending = { ...pending, [identity]: requestId }
+    // Persist only request IDs, scoped to the actor, so reloads can safely resume.
+    // Refuse the write if storage is unavailable rather than lose an uncertain funding ID.
+    sessionStorage.setItem('tt-pending-' + session!.user.id, JSON.stringify(nextPending))
+    setPending(nextPending)
+    const result = await api<{ status: string; batch_id?: string; cash_shortfall_paise?: number; shares_shortfall?: number }>(path, { ...body, request_id: requestId })
+    delete nextPending[identity]
+    sessionStorage.setItem('tt-pending-' + session!.user.id, JSON.stringify(nextPending))
+    setPending({ ...nextPending })
+    setNotice(result.status === 'insufficient_resources'
+      ? 'Attempt recorded. Cash shortfall: ' + money(result.cash_shortfall_paise || 0) + '; share shortfall: ' + (result.shares_shortfall || 0) + '. No transfer posted.'
+      : 'Committed successfully. Reference: ' + result.batch_id)
+    await refresh()
+    if (selected) setTimeline(await api<Timeline>('/trades/' + selected + '/timeline'))
+  }
+
+  return <div className="app">
+    <aside><a className="brand" href="/"><span className="brand-icon"><ArrowDownUp size={23}/></span>TradeTrace<span className="brand-dot">.</span></a>
+      <div className="workspace"><span className="avatar">TT</span><div>{session ? (capabilities ? role : 'Loading access…') : 'Settlement workspace'}<small>{session?.user.email || 'SIMULATED MARKET'}</small></div></div>
+      <p className="nav-label">WORKSPACE</p>
+      <nav><button className={tab === 'desk' ? 'active' : ''} onClick={() => setTab('desk')}><Activity size={19}/> {deskTitle}</button>
+      <button className={tab === 'reconciliation' ? 'active' : ''} onClick={() => setTab('reconciliation')}><ClipboardList size={19}/> Reconciliation</button></nav>
+      <div className="sidebar-bottom"><ShieldCheck size={21}/><strong>Every movement accounted for</strong><p>Scoped access. Balanced posting. Traceable outcomes.</p><span>TradeTrace / v0.1</span></div>
+    </aside>
+    <main><header><div><span className="eyebrow">OPERATIONS / {tab === 'desk' ? deskTitle.toUpperCase() : 'RECONCILIATION'}</span><h1>{!session ? 'Sign in' : tab === 'desk' ? deskTitle : 'Reconciliation'}</h1></div><div className="header-actions"><span className="environment">Simulation</span>{session && <button className="icon-button" aria-label="Sign out" onClick={() => supabase?.auth.signOut()}><LogOut size={19}/></button>}</div></header>
+    <div className="intro"><p>Follow the trade. Verify the movement.</p>{session && <button className="secondary" disabled={busy || loading} onClick={() => run(refresh)}><RefreshCw size={15}/> {loading ? 'Loading…' : 'Refresh'}</button>}</div>
+    {error && <div role="alert" className="message error">{error}</div>}
+    {notice && <div role="status" className="message success">{notice}</div>}
+    {!session ? <section className="login-layout"><div className="login-story"><span className="eyebrow">CLEAR FROM START TO SETTLEMENT</span><h2>One trade.<br/>A complete trail.</h2><p>Review readiness, resolve shortfalls, and verify every cash and share movement from one workspace.</p><div className="flow"><span>Review</span><i/><span>Settle</span><i/><span>Reconcile</span></div><small>Simulated funding and securities. No real money movements.</small></div><form className="panel login" onSubmit={e => { e.preventDefault(); run(async () => { if (!supabase) throw new Error('Configure the Supabase connection first.'); const { error } = await supabase.auth.signInWithPassword({ email, password }); if (error) throw new Error('Sign-in failed. Check your email and password.'); setPassword('') }) }}>
+      <div className="section-icon"><ShieldCheck/></div><h2>Welcome to your desk</h2><p>Sign in with your assigned workspace account.</p>
+      {!configured && <div className="message">Setup required: add the Supabase URL and publishable key to frontend/.env. See the project README.</div>}
+      <label>Email<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)}/></label>
+      <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)}/></label>
+      <button className="primary" disabled={busy || !configured}>{busy ? 'Signing in…' : 'Sign in'}</button><small>Access is limited to your assigned trades and accounts.</small>
+    </form></section> : !capabilities ? <section className="panel"><div className="empty" role="status">{loading ? 'Loading your authorized workspace…' : 'Workspace not loaded. Use Refresh to retry.'}</div></section> : <>
+    <div className="metrics"><Metric label="Trades on this page" value={String(trades.length)} detail="Within your assigned scope"/><Metric label="Awaiting settlement" value={String(trades.filter(t => t.status === 'open').length)} detail="Open trades on this page"/><Metric label="Settled" value={String(trades.filter(t => t.status === 'settled').length)} detail="Committed to the ledger"/><Metric label="Balance checks" value={report.balances.length ? (report.balances.every(b => b.matches) ? 'Matched' : 'Review') : 'No data'} detail="Journal vs. current balances"/></div>
+    {tab === 'desk' ? <div className="desk-grid"><div style={{ display: 'flex', flexDirection: 'column' }}><section className="panel"><div className="panel-title"><h2>Trade queue</h2><span className="pill">{trades.length} trades</span></div><div className="table-wrap"><table><thead><tr><th>Trade / security</th><th>Value</th><th>Status</th><th/></tr></thead><tbody>{trades.map(t => <tr key={t.id} className={selected === t.id ? 'selected' : ''}><td><strong>{t.label}</strong><small>{t.quantity} × {t.symbol}</small></td><td>{money(t.quantity * t.price_paise)}</td><td><span className={'status ' + t.status}>{t.status}</span></td><td><button className="text-button" onClick={() => setSelected(t.id)}>Review</button></td></tr>)}</tbody></table></div>{!trades.length && <div className="empty">No assigned trades on this page.</div>}</section>
+      {capabilities.can_fund && <section className="panel funding" style={{ order: -1 }}><div className="panel-title"><h2><Landmark size={18}/> Simulated funding</h2></div>{accounts.some(a => a.can_fund) ? <form onSubmit={e => { e.preventDefault(); run(async () => { if (!/^\d{1,8}(\.\d{1,2})?$/.test(amount)) throw new Error('Enter a positive amount with at most two decimal places.'); const [whole, fraction = ''] = amount.split('.'); const paise = Number(whole) * 100 + Number(fraction.padEnd(2, '0')); await mutation('/accounts/' + accountId + '/top-ups', { amount_paise: paise }) }) }}><label>Authorized account<select value={accountId} onChange={e => setAccountId(e.target.value)}>{accounts.filter(a => a.can_fund).map(a => <option key={a.id} value={a.id}>{a.name} · {money(a.cash_paise)}</option>)}</select></label><label>Amount (INR)<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} required/></label><button className="primary" disabled={busy}>Apply top-up</button></form> : <div className="empty">No fundable accounts on this page.</div>}</section>}</div>
+      <section className="panel detail"><div className="panel-title"><h2>{trade?.label || 'Trade detail'}</h2><Activity size={18}/></div>{trade ? <><div className="trade-value">{money(trade.quantity * trade.price_paise)}<span>{trade.quantity} shares · {trade.symbol}</span></div><dl><div><dt>Deadline</dt><dd>{date(trade.deadline)}</dd></div><div><dt>Status</dt><dd>{trade.status}</dd></div></dl>{trade.can_settle && <button className="primary full" disabled={busy || trade.status === 'settled'} onClick={() => run(() => mutation('/trades/' + trade.id + '/settle'))}>{busy ? 'Processing…' : trade.status === 'settled' ? 'Settlement committed' : 'Attempt settlement'}</button>}
+      <h3>AI risk assessment</h3>{timeline.scores[0] ? <RiskAssessment score={timeline.scores[0]} trade={trade}/> : <p className="muted">No score recorded. Settlement remains available.</p>}
+      <h3>Activity timeline</h3>{timeline.attempts.length ? <ol className="timeline">{timeline.attempts.map(a => <li key={a.id}><strong>{a.outcome === 'settled' ? 'Settlement committed' : 'Resources insufficient'}</strong><small>{date(a.created_at)}</small>{a.cash_shortfall_paise > 0 && <p>{money(a.cash_shortfall_paise)} cash shortfall</p>}{a.shares_shortfall > 0 && <p>{a.shares_shortfall} shares short</p>}<code>{a.batch_id || a.request_id}</code></li>)}</ol> : <p className="muted">No settlement attempts yet.</p>}<small>Latest 50 attempts and scores.</small></> : <div className="empty">Select a trade to see its history.</div>}</section></div> :
+      <><section className="panel"><div className="panel-title"><h2>Balances against journal</h2><CheckCircle2 size={19}/></div><div className="table-wrap"><table><thead><tr><th>Account</th><th>Asset</th><th>Balance</th><th>Journal</th><th>Check</th></tr></thead><tbody>{report.balances.map(b => <tr key={b.account_id + b.asset}><td>{accounts.find(a => a.id === b.account_id)?.name || b.account_id}</td><td>{b.asset}</td><td>{b.asset === 'INR' ? money(b.balance) : b.balance}</td><td>{b.asset === 'INR' ? money(b.journal_balance) : b.journal_balance}</td><td>{b.matches ? 'Matched' : 'Mismatch'}</td></tr>)}</tbody></table></div></section><section className="panel"><div className="panel-title"><h2>Posting batches</h2></div><div className="table-wrap"><table><thead><tr><th>Reference</th><th>Operation</th><th>Cash entries</th><th>Securities entries</th><th>Check</th></tr></thead><tbody>{report.batches.map(b => <tr key={b.id}><td><code>{b.id}</code></td><td>{b.kind}</td><td>{b.cash_entries}</td><td>{b.securities_entries}</td><td>{b.balanced ? 'Balanced' : 'Mismatch'}</td></tr>)}</tbody></table></div></section></>}
+      <div className="pagination"><button className="secondary" disabled={busy || page === 0} onClick={() => setPage(p => p - 1)}>Previous</button><span>Page {page + 1} · up to 50 records per section</span><button className="secondary" disabled={busy || Math.max(trades.length, accounts.length, report.batches.length, report.balances.length) < 50} onClick={() => setPage(p => p + 1)}>Next</button></div>
+    </>}
+    <footer>TradeTrace <span>Secure settlement, visible at every step.</span></footer></main>
+  </div>
+}
+function Metric({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="metric"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div> }
+function RiskAssessment({ score, trade }: { score: Score; trade: Trade }) {
+  const f = score.features
+  const labels: Record<string, string> = { cash_coverage: 'Cash coverage', share_coverage: 'Share coverage', hours_remaining: 'Time remaining' }
+  return <div className="score">
+    <strong>{(score.probability * 100).toFixed(1)}% simulated failure risk</strong>
+    <p className="muted">Experimental model trained on synthetic outcomes. This is not a verified forecast or permission to settle.</p>
+    {f && <><h4>Resources at the scoring snapshot</h4>
+      <strong>{f.cash_coverage >= 1 && f.share_coverage >= 1 ? 'Cash and shares were sufficient' : 'Resource shortfall existed'}</strong>
+      <small>Cash coverage: {(f.cash_coverage * 100).toFixed(0)}% · Shares: {(f.share_coverage * 100).toFixed(0)}% (capped at 200%)</small>
+      {f.cash_coverage < 1 && <small>Cash shortfall: approximately {money(Math.round((1 - f.cash_coverage) * trade.quantity * trade.price_paise))}</small>}
+      {f.share_coverage < 1 && <small>Share shortfall: approximately {Math.round((1 - f.share_coverage) * trade.quantity)}</small>}
+      <small>{f.hours_remaining.toFixed(1)} hours remained until the deadline.</small>
+      <p className="muted">Historical snapshot: funding or settlement since then may have changed these balances. PostgreSQL checks resources again when settling.</p>
+      {!!f.outside_training_range?.length && <p role="status">Use caution: {f.outside_training_range.map(name => labels[name] || name).join(', ')} is outside the observed training range.</p>}
+      {f.factors && <><h4>What influenced this estimate</h4><ul>{f.factors.map(factor => <li key={factor.feature}>{f.explanation_method === 'one_feature_reference'
+        ? `${labels[factor.feature] || factor.feature}: ${factor.direction} estimated risk by ${Math.abs(factor.risk_difference_percentage_points || 0).toFixed(1)} percentage points compared with ${factor.feature === 'hours_remaining' ? `${factor.reference_value} hours` : `${(factor.reference_value || 0) * 100}% coverage`}, holding other inputs fixed.`
+        : `${labels[factor.feature] || factor.feature} ${factor.direction} risk relative to the training average.`}</li>)}</ul><small>Model comparisons, not proof of cause. Individual differences should not be added together.</small></>}
+      {f.evaluation && <small>Synthetic test set: ROC AUC {f.evaluation.roc_auc.toFixed(3)} · Brier score {f.evaluation.brier_score.toFixed(3)}. These do not measure real-world accuracy.</small>}
+    </>}
+    <small>Model: {score.model_version}</small><small>Snapshot: {date(score.snapshot_at)}</small><small>Saved: {date(score.scored_at)}</small>
+    {trade.status === 'settled' && <small>Trade settled. This prediction is retained as history.</small>}
+  </div>
+}
+createRoot(document.getElementById('root')!).render(<StrictMode><App/></StrictMode>)
