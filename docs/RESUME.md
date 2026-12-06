@@ -7,12 +7,13 @@
 - Optimized an authorized **20,001-trade** query from **3725.981 ms to 74.659 ms**
   in local EXPLAIN ANALYZE measurements by evaluating permission scopes once per
   query; implemented transactionally maintained reconciliation summaries.
-- Extended a React/FastAPI/Supabase system from **55 passing backend tests to 87**
-  in the full regression run, covering RLS, rollback, deadlocks, SERIALIZABLE retries,
-  token validation and actual PostgreSQL backup/restore; added frontend refresh tests.
-- Trained a six-feature advisory HGB model with chronological sigmoid calibration,
-  achieving **0.8837 ROC AUC / 0.1337 Brier loss on 925 held-out synthetic trades**;
-  documented permutation importance, calibration and detected history-feature drift.
+- Validated the React/FastAPI/Supabase simulator with **87 backend tests**, covering
+  RLS, rollback, deadlocks, serialization retries, token validation and backup/restore.
+- Evaluated an advisory model on **925 held-out synthetic trades**: ROC AUC **0.8837**, Brier loss **0.1337**.
 
 Always say **local benchmark** and **synthetic test data**. Do not claim production
 throughput, real-world accuracy, public hosting or remote CI success before verification.
+
+Do not claim end-to-end public deployment on the resume until operator, funding
+operator and auditor sign-ins plus a complete hosted settlement have been verified.
+The 87 count is one complete backend suite, not a sum across repeated runs.

@@ -83,3 +83,11 @@ so the function is tested there but scheduling is an environment check.
 References: [Render Blueprint](https://render.com/docs/blueprint-spec),
 [Render cron](https://render.com/docs/cronjobs),
 [Vercel configuration](https://vercel.com/docs/project-configuration).
+
+## Interview demo checklist
+
+Open the site about five minutes before a demo and visit the API `/ready` endpoint
+until it returns 200. The free Render service may sleep and take 30+ seconds to
+wake up; the initial launch health request timed out before readiness succeeded.
+Do not describe this as an always-on production service. Verify all three real
+role logins and a full settlement before claiming end-to-end hosted readiness.
