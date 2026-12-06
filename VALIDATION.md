@@ -1,4 +1,10 @@
-# Validation � 6 December 2026 release
+> Update: 6 December 2026 live acceptance PASSED. Separate operator, funding
+> operator and auditor password sign-ins succeeded on the canonical Vercel site.
+> Funding posted INR 998.90; operator settled Trade D for INR 1,000 / one ACME.
+> Auditor reconciliation and session restoration after reload passed.
+> This supersedes the earlier pending live-test checkpoints below.
+
+# Validation — 6 December 2026 release
 
 - Full backend regression: **87 passed, zero skipped**, 266.99 seconds on the local
   PostgreSQL 17 test database. Baseline before the hardening work: 55 passed.
@@ -26,7 +32,7 @@ short HMAC key used by the algorithm-confusion rejection test. No test failed.
 
 ## Earlier validation history (superseded counts)
 
-# Validation — updated 5 December 2026
+# Validation â€” updated 5 December 2026
 
 ## Role dashboard and connection recovery update
 

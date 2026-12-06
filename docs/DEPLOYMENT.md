@@ -1,6 +1,12 @@
+> Update: 6 December 2026 live acceptance PASSED. Separate operator, funding
+> operator and auditor password sign-ins succeeded on the canonical Vercel site.
+> Funding posted INR 998.90; operator settled Trade D for INR 1,000 / one ACME.
+> Auditor reconciliation and session restoration after reload passed.
+> This supersedes the earlier pending live-test checkpoints below.
+
 # Render + Vercel release
 
-## Live release — 6 December 2026
+## Live release â€” 6 December 2026
 
 - Frontend: https://trade-trace-rahuls-projects-4c38ce0b.vercel.app
 - API: https://tradetrace-api-safm.onrender.com

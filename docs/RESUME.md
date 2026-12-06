@@ -1,3 +1,9 @@
+> Update: 6 December 2026 live acceptance PASSED. Separate operator, funding
+> operator and auditor password sign-ins succeeded on the canonical Vercel site.
+> Funding posted INR 998.90; operator settled Trade D for INR 1,000 / one ACME.
+> Auditor reconciliation and session restoration after reload passed.
+> This supersedes the earlier pending live-test checkpoints below.
+
 # Resume-ready evidence
 
 - Built a PostgreSQL securities-settlement simulator with FORCE RLS, scoped

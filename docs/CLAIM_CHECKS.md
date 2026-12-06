@@ -1,4 +1,10 @@
-# Claim verification — 6 December 2026
+> Update: 6 December 2026 live acceptance PASSED. Separate operator, funding
+> operator and auditor password sign-ins succeeded on the canonical Vercel site.
+> Funding posted INR 998.90; operator settled Trade D for INR 1,000 / one ACME.
+> Auditor reconciliation and session restoration after reload passed.
+> This supersedes the earlier pending live-test checkpoints below.
+
+# Claim verification â€” 6 December 2026
 
 ## Runtime RLS
 
@@ -52,3 +58,27 @@ INR 998.90 cash shortfall, left the trade open and posted no settlement batch.
 Funding and auditor live sessions and the successful retry are still pending.
 Render healthCheckPath is now /ready, saved in the dashboard and confirmed through
 the service API. No paid service was enabled.
+
+## Completed hosted flow and updated UI review
+
+Independent hosted SQL confirmed exactly one Trade D settlement batch:
+`6fc20ed4-170f-420d-acc3-8eab8f83c4aa`, two INR and two ACME entries,
+each asset net zero, attributed to the operator. Funding batch
+`70c01b06-7c34-4328-8f89-f20f5be2320a` has two INR entries, net zero,
+attributed to the funding actor. Earlier shortfall attempt has no batch.
+All seven account/asset checks displayed as matched in auditor reconciliation.
+Auditor had no funding or settlement controls. Live forbidden HTTP requests were
+not separately exercised in this pass; existing backend/SQL coverage is distinct.
+
+UI reviewed against local commit 7e4b1ec: role navigation, Review selection,
+funding, settlement animation, reconciliation and session reload worked.
+No console errors captured. Three frontend tests, TypeScript and production
+build passed again. No application code changes were necessary.
+Source includes reduced-motion/mobile fallback and lazy 3D; these paths were
+inspected, not exhaustively device-tested.
+
+Performance caveat: main JS 607.93 KB / 184.59 KB gzip; lazy 3D JS 960.29 KB /
+258.43 KB gzip. Vite warns about chunk sizes and ignored dependency 'use client'
+directives. Measure slow-device performance before adding more animation.
+This verifies the public simulated demo, not production readiness. ML remains
+synthetic and advisory. Existing backend suite count remains 87, not cumulative.
