@@ -16,24 +16,38 @@ services:
       timeout: 3s
       retries: 20
   api:
-    build: ./backend
+    build: .
     environment:
       DATABASE_URL: postgresql://tt_app:${APP_DB_PASSWORD}@db:5432/tradetrace
       SUPABASE_URL: ${SUPABASE_URL}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
+      migrate: {condition: service_completed_successfully}
+  migrate:
+    build: .
+    command: ["python", "scripts/migrate.py"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/tradetrace
+    depends_on:
       db: {condition: service_healthy}
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_SUPABASE_URL: ${SUPABASE_URL}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+        VITE_API_URL: http://localhost:8000
+    ports: ["127.0.0.1:5173:80"]
   scorer:
-    build: ./backend
+    build: .
     profiles: [scoring]
     command: ["python", "-m", "app.scoring", "score"]
     environment:
       SCORER_DATABASE_URL: postgresql://tt_scorer:${SCORER_DB_PASSWORD}@db:5432/tradetrace
-      MODEL_PATH: /models/trade-risk.joblib
-      MODEL_SHA256: ${MODEL_SHA256:-}
-    volumes: ["./models:/models:ro"]
+      MODEL_PATH: /app/models/settlement-hgb-v3.joblib
+      MODEL_SHA256: e5641c3daa30395ff7680255e7686ba6225744c2b74edeb32faa986236c3f22e
     depends_on:
-      db: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
 volumes:
   pgdata:

@@ -1,0 +1,16 @@
+# NOT imported by the default Blueprint. Paid cron declined by the project owner.
+services:
+  - type: cron
+    name: tradetrace-scoring
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerCommand: python -m app.scoring score
+    schedule: "*/15 * * * *"
+    envVars:
+      - key: SCORER_DATABASE_URL
+        sync: false
+      - key: MODEL_PATH
+        value: /app/models/settlement-hgb-v3.joblib
+      - key: MODEL_SHA256
+        value: e5641c3daa30395ff7680255e7686ba6225744c2b74edeb32faa986236c3f22e
