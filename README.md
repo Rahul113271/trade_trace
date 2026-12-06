@@ -21,7 +21,7 @@ python scripts/run_api.py
 ```
 
 In a second terminal, run `npm run dev` from `frontend`, then open
-http://localhost:5173. In-memory sessions require sign-in after reload. Operator,
+http://localhost:5173. Sessions persist across reloads within each browser tab. Operator,
 funding operator, and auditor use their existing assigned accounts.
 
 After sign-in the operator opens Settlement desk, the funding operator opens
@@ -188,8 +188,9 @@ and apply retention controls before deploying.
   one settlement batch per trade and a deferred per-asset balancing check.
 - The database rate limiter is shared across API instances: 30 write attempts per
   user per minute. Deploy an edge/IP limit for unauthenticated traffic too.
-- No token persistence in localStorage. In-memory Auth sessions require sign-in
-  after a page reload. Tokens, DB URLs, raw SQL errors, and request bodies are not
+- Auth tokens persist in sessionStorage, scoped to each tab, with automatic refresh
+  and isolated auth broadcasts. Closing the tab ends that local persistence.
+  Tokens, DB URLs, raw SQL errors, and request bodies are not
   written by application logging.
 - Before public deployment: configure HTTPS/reverse proxy, CSP/security headers,
   secrets management, verified database TLS, real Supabase key rotation tests,
@@ -211,3 +212,9 @@ Primary references used for the security implementation:
 [Supabase signing keys](https://supabase.com/docs/guides/auth/signing-keys),
 [JWT claims](https://supabase.com/docs/guides/auth/jwt-fields), and
 [PostgreSQL SECURITY DEFINER guidance](https://www.postgresql.org/docs/current/sql-createfunction.html).
+
+Frontend regression checks: `npm test` verifies tab isolation, reload restoration
+and refresh-token rotation using the installed Supabase client with a simulated
+Auth endpoint. `npm run build` verifies TypeScript and production assets. Storage
+is accessible to page JavaScript, so this design still depends on preventing XSS;
+it does not claim HttpOnly-cookie protection or revoke server sessions on tab close.

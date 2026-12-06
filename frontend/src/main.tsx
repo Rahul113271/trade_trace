@@ -3,11 +3,12 @@ import { createRoot } from 'react-dom/client'
 import { createClient, type Session } from '@supabase/supabase-js'
 import { Activity, ArrowDownUp, CheckCircle2, ClipboardList, Landmark, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
 import './style.css'
+import { authOptions } from './authStorage'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 const configured = Boolean(url && key && !url.includes('YOUR-PROJECT'))
-const supabase = configured ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: true } }) : null
+const supabase = configured ? createClient(url, key, { auth: authOptions(sessionStorage) }) : null
 const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 type Trade = { id: string; label: string; buyer: string; seller: string; symbol: string; quantity: number; price_paise: number; deadline: string; status: string; can_settle: boolean }
 type Account = { id: string; name: string; cash_paise: number; can_fund: boolean }
@@ -53,7 +54,7 @@ function App() {
   selectedRef.current = selected
   const role = capabilities?.can_settle ? (capabilities.can_fund ? 'Operator + funding' : 'Operator') : capabilities?.can_fund ? 'Funding operator' : capabilities?.can_read ? 'Auditor · read-only' : 'No assigned access'
   const deskTitle = !capabilities ? 'Workspace' : capabilities.can_settle ? 'Settlement desk' : capabilities.can_fund ? 'Funding desk' : 'Trade history'
-  // Uncertain mutations retain their IDs until a definitive response. No tokens are persisted.
+  // Uncertain mutations retain their IDs until a definitive response.
   const [pending, setPending] = useState<Record<string, string>>({})
   const trade = trades.find(t => t.id === selected)
 
