@@ -1,0 +1,13 @@
+{
+  "requests": 100,
+  "concurrent_workers": 100,
+  "settled": 80,
+  "shortfalls": 20,
+  "replays": 80,
+  "duplicate_batches": 0,
+  "overspends": 0,
+  "elapsed_seconds": 13.716,
+  "p50_seconds": 9.733,
+  "p95_seconds": 13.155,
+  "scope": "Local PostgreSQL function calls including connection time; not HTTP or hosted throughput"
+}

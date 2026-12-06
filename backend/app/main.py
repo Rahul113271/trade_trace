@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from .auth import actor
 from .config import settings
+from .transactions import run_transaction
 
 app = FastAPI(title='TradeTrace', version='0.1.0', docs_url=None, redoc_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=[settings().frontend_origin],
@@ -131,19 +132,19 @@ def timeline(trade_id: UUID, user: Actor, limit: int = Query(50, ge=1, le=100), 
 @app.post('/trades/{trade_id}/settle')
 def settle(trade_id: UUID, body: Mutation, user: Actor):
     limit_write(user)
-    with connection(user) as conn:
+    def post(conn):
         conn.execute("SELECT private.require_permission('settle',%s)", (trade_id,))
-        result = conn.execute('SELECT private.settle(%s,%s) AS result', (trade_id, body.request_id)).fetchone()['result']
-    return result
+        return conn.execute('SELECT private.settle(%s,%s) AS result', (trade_id, body.request_id)).fetchone()['result']
+    return run_transaction(lambda: connection(user), post)
 
 
 @app.post('/accounts/{account_id}/top-ups')
 def top_up(account_id: UUID, body: Funding, user: Actor):
     limit_write(user)
-    with connection(user) as conn:
+    def post(conn):
         conn.execute("SELECT private.require_permission('fund',%s)", (account_id,))
-        result = conn.execute('SELECT private.top_up(%s,%s,%s) AS result', (account_id, body.amount_paise, body.request_id)).fetchone()['result']
-    return result
+        return conn.execute('SELECT private.top_up(%s,%s,%s) AS result', (account_id, body.amount_paise, body.request_id)).fetchone()['result']
+    return run_transaction(lambda: connection(user), post)
 
 
 @app.get('/reconciliation')

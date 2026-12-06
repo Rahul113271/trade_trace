@@ -97,6 +97,31 @@ closed batches, key retirement without duplicate funding, and stale-version upda
 
 ## Test evidence
 
+## Isolation and concurrency
+
+Posting uses READ COMMITTED plus locks acquired in this order: own request key,
+trade row (settlement only), ascending account UUIDs, then ascending position keys.
+Funds are checked after locks, not from the dashboard snapshot. A unique settlement
+batch is the final duplicate-posting guard. This explicit resource model does not
+need SERIALIZABLE for each posting. Cross-row decisions without a locked resource
+would need SERIALIZABLE or an additional serialization lock.
+
+`run_transaction` retries complete transactions at most three times, with jitter,
+only on PostgreSQL 40001 (serialization failure) or 40P01 (deadlock victim). The
+same callback/input/request UUID is replayed after rollback; external side effects
+are forbidden inside it. Connection loss at commit is not retried automatically.
+The original request ID remains the client's recovery mechanism.
+
+`test_transactions.py` forces a real SERIALIZABLE read/write conflict and proves
+both edits survive after a complete retry. `test_concurrency.py` deliberately
+reverses locks to demonstrate PostgreSQL deadlock detection, then exercises the
+production ordered posting path with 100 concurrent clients and shared balances.
+Allow at least 110 connections on the isolated benchmark server. This is a database
+stress test; HTTP requests remain subject to the 30-write/minute actor limit.
+
+See [recorded local benchmark](concurrency-results.json). Timing includes connection
+establishment and is hardware-dependent; it is not a production capacity claim.
+
 `backend/tests/test_rls.py` verifies FORCE on every table, outsider isolation even
 under SET ROLE tt_owner, cross-user access denial, auditor write denial, forged
 actor rejection, JWT-subject precedence and migration checksum protection.
