@@ -1,0 +1,65 @@
+# Render + Vercel release
+
+Prepared configuration is not evidence of a live deployment. This workstation has
+no Docker executable or hosting credentials configured. CI builds both images on
+Linux; that remote run and public smoke tests remain release requirements.
+
+1. Push the reviewed commits to an empty GitHub repository. No `.env`, connection
+   passwords or secret API keys belong in Git. The committed model is synthetic
+   and intentionally versioned; its SHA-256 is pinned in `render.scoring.optional.yaml`.
+2. Apply forward migrations to a restored copy, run security/reconciliation tests,
+   then apply to Supabase using the migration administrator. Runtime services must
+   never have that credential. Preserve the existing six demo batches.
+3. Import `render.yaml` as a Render Blueprint. It creates only the free API.
+   The owner declined paid scoring cron. `render.scoring.optional.yaml` is retained
+   as an opt-in reference and must not be imported for this deployment.
+4. Set API secrets: `DATABASE_URL` for **tt_app**, `SUPABASE_URL`, and
+   `FRONTEND_ORIGIN` equal to the exact Vercel HTTPS origin. Use the session pooler
+   and verified TLS (`sslmode=verify-full`, CA path `/app/certs/supabase-ca.crt`).
+   Set only **SCORER_DATABASE_URL** for the cron; it must use **tt_scorer**.
+5. Import the same repository into Vercel with Root Directory `frontend`.
+   Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and `VITE_API_URL`
+   to the Render HTTPS API origin. These are browser-visible values. Set the
+   Supabase Auth site/redirect URL allowlist to the actual frontend origin.
+6. Verify `/health`, `/ready`, `/docs`, all three role logins, refresh after reload,
+   scoped reads, denied writes, and one complete settlement/reconciliation cycle.
+   Verify the scoring job's log/history if enabled. Capture actual public URLs.
+
+Vercel CSP permits the selected Supabase/Render origins. Tighten wildcards to the
+actual project hosts after deployment; update `connect-src` if using custom domains.
+Keep server and browser secrets separate. Configure provider edge limits and log
+retention; the application already limits authenticated writes in PostgreSQL.
+
+## Local containers
+
+From an empty local database: copy `.env.example` to `.env`, provide three database
+passwords, the Auth project URL and publishable key, then:
+
+```sh
+docker compose up --build -d db migrate api frontend
+docker compose --profile scoring run --rm scorer
+```
+
+`migrate` is a one-shot administrator job; API/scorer images receive only their own
+runtime credentials. Seed using the existing `scripts/seed_demo.py` with the three
+verified Auth UUIDs. Initialization never deletes an existing volume. Existing
+databases receive only pending checked migrations.
+
+## Retention job
+
+When pg_cron is available, a daily 03:15 UTC request-retirement job is created
+**inactive**. Activation is a separate retention approval: it clears old response
+payloads after 30 days while keeping permanent key/payload tombstones. Expired
+keys cannot be replayed into new funding. The local embedded server lacks pg_cron,
+so the function is tested there but scheduling is an environment check.
+
+## Current external requirements
+
+- Repository: https://github.com/Rahul113271/trade_trace; verify push and CI results.
+- Signed-in Render/Vercel accounts and their runtime secret configuration.
+- Paid scoring cron remains disabled by request. Retention activation requires separate approval.
+- Supabase [leaked-password protection](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection), currently reported disabled.
+
+References: [Render Blueprint](https://render.com/docs/blueprint-spec),
+[Render cron](https://render.com/docs/cronjobs),
+[Vercel configuration](https://vercel.com/docs/project-configuration).

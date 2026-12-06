@@ -1,3 +1,27 @@
+# Validation — 6 December 2026 release
+
+- Full backend regression: **87 passed, zero skipped**, 266.99 seconds on the local
+  PostgreSQL 17 test database. Baseline before the hardening work: 55 passed.
+- Frontend: all 3 tests, TypeScript type check and Vite production build passed.
+- Python correctness lint (E9/F63/F7/F82) and git whitespace checks passed.
+- Rehearsed all five forward migrations against a separate copy of the hosted
+  business data: 19 journal entries and six batches preserved; repeat migration
+  was a no-op. The snapshot is local and excluded from the repository.
+- Applied the five migrations atomically to hosted Supabase. Verified five checksum
+  records, 19 entries, six batches, zero unbalanced asset/batch groups, zero tables
+  missing enabled/forced RLS, and zero operator reconciliation mismatches.
+- The pg_cron retention job exists but is **inactive**. Paid scoring cron is not
+  included in the default Render deployment and remains disabled by request.
+- GitHub push succeeded. Remote CI and public Render/Vercel deployment results must
+  be checked separately; no public deployment is claimed by these local results.
+- The Supabase advisor reported leaked-password protection disabled; it remains
+  an account configuration item, not a database migration.
+
+Local test warnings: Starlette's httpx TestClient deprecation, and a deliberately
+short HMAC key used by the algorithm-confusion rejection test. No test failed.
+
+## Earlier validation history (superseded counts)
+
 # Validation â€” updated 5 December 2026
 
 ## Role dashboard and connection recovery update

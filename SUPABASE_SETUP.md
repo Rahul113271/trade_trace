@@ -1,3 +1,12 @@
+# Supabase hardening update — 6 December 2026
+
+The five versioned migrations under `supabase/migrations` are now applied to the
+hosted project. All 12 private tables enforce FORCE RLS. Existing six batches and
+19 entries were preserved and reconcile. Model/integrity routines use separate
+NOLOGIN roles; runtime users retain only approved views/functions. The retention
+cron is created inactive. See README for the current policy matrix and
+VALIDATION.md for checks. Earlier setup notes below describe the original schema.
+
 # Supabase setup status
 
 Project: tradetrace (gnljpkjkqtwznmghzhwa)
