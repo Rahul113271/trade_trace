@@ -8,6 +8,8 @@ DO $$ BEGIN
   CREATE ROLE tt_integrity NOLOGIN NOBYPASSRLS;
  END IF;
 END $$;
+-- CREATEROLE alone does not guarantee SET ROLE on managed PostgreSQL.
+GRANT tt_model,tt_integrity TO CURRENT_USER;
 GRANT USAGE ON SCHEMA private TO tt_model,tt_integrity;
 GRANT SELECT ON private.trades,private.accounts,private.positions TO tt_model;
 GRANT INSERT ON private.scores TO tt_model;
