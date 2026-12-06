@@ -199,6 +199,9 @@ old scores retain their original model versions.
 
 [Render/Vercel instructions](docs/DEPLOYMENT.md) · [API operations](docs/API.md) ·
 [Initial audit](docs/AUDIT.md) · [Resume bullets](docs/RESUME.md).
-Public hosting and remote CI success must be verified separately; configuration
-files alone do not establish either. Earlier workstation instructions are retained
+Live app: https://trade-trace-rahuls-projects-4c38ce0b.vercel.app
+
+GitHub CI passed, including both Docker builds. Public HTTP, readiness and CORS
+checks passed; fresh end-to-end role logins remain a manual release check.
+Earlier workstation instructions are retained
 in [legacy setup](docs/LEGACY_SETUP.md).

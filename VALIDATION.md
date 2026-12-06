@@ -12,8 +12,12 @@
   missing enabled/forced RLS, and zero operator reconciliation mismatches.
 - The pg_cron retention job exists but is **inactive**. Paid scoring cron is not
   included in the default Render deployment and remains disabled by request.
-- GitHub push succeeded. Remote CI and public Render/Vercel deployment results must
-  be checked separately; no public deployment is claimed by these local results.
+- GitHub CI passed at `ca84299`, including backend/frontend checks and both Docker builds.
+- Render and Vercel production deployments are live at the URLs in docs/DEPLOYMENT.md.
+  Public health/readiness/docs returned 200; missing/invalid tokens returned 401;
+  trusted/untrusted CORS preflights returned 200/400 respectively. A real browser
+  rendered the sign-in form. Public password sign-ins and a full settlement cycle
+  remain manual validation items.
 - The Supabase advisor reported leaked-password protection disabled; it remains
   an account configuration item, not a database migration.
 

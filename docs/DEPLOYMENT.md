@@ -1,8 +1,28 @@
 # Render + Vercel release
 
-Prepared configuration is not evidence of a live deployment. This workstation has
-no Docker executable or hosting credentials configured. CI builds both images on
-Linux; that remote run and public smoke tests remain release requirements.
+## Live release — 6 December 2026
+
+- Frontend: https://trade-trace-rahuls-projects-4c38ce0b.vercel.app
+- API: https://tradetrace-api-safm.onrender.com
+- API documentation: https://tradetrace-api-safm.onrender.com/docs
+- Verified source: `ca8429986b8e897b9b8f59179407ac7779a24791`.
+- Vercel production build READY, Node 22, Vite, approximately 12.7 seconds.
+- Render Docker service live on the free plan in Singapore. Paid scoring cron is absent.
+- Public smoke checks: frontend/health/ready/docs 200; missing and invalid bearer
+  tokens 401; canonical frontend CORS preflight 200; untrusted origin preflight 400.
+- The sign-in screen rendered in a real browser. Fresh password sign-ins and a
+  complete settlement cycle on the public deployment still need operator testing.
+- No application-level error logs were returned by the post-deploy Render scan.
+  Persistent external log drains and ongoing alerting have not been configured.
+- Use the canonical frontend URL above: backend CORS accepts that exact origin.
+  Other Vercel aliases are not authorized API origins.
+- The Render creation connector did not expose healthCheckPath; configure `/ready`
+  in the Render dashboard. The endpoint itself passed a live database check.
+- Confirm Supabase Auth site/redirect URL settings for the canonical frontend before
+  enabling email confirmation/recovery flows. Existing email/password login does
+  not require an external OAuth redirect.
+
+## Reproduce the deployment
 
 1. Push the reviewed commits to an empty GitHub repository. No `.env`, connection
    passwords or secret API keys belong in Git. The committed model is synthetic
@@ -56,7 +76,7 @@ so the function is tested there but scheduling is an environment check.
 ## Current external requirements
 
 - Repository: https://github.com/Rahul113271/trade_trace; verify push and CI results.
-- Signed-in Render/Vercel accounts and their runtime secret configuration.
+- Render/Vercel are connected and runtime configuration is applied; preserve least-privilege credentials.
 - Paid scoring cron remains disabled by request. Retention activation requires separate approval.
 - Supabase [leaked-password protection](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection), currently reported disabled.
 
