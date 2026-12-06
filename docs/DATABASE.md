@@ -70,6 +70,33 @@ owner approval. Restore rehearsals must provision `tt_owner`, `tt_app`,
 
 ## Evidence
 
+## Ledger integrity and retention
+
+The integrity migration adds batch-shape, outcome, asset and metadata constraints;
+the existing unique trade batch plus a unique successful attempt prevent duplicate
+settlement records. Journal/batch UPDATE, DELETE and TRUNCATE are rejected by
+triggers, even for ordinary administrator DML. An administrator able to disable
+triggers or change schema remains trusted; this is not protection against a DBA.
+
+Entries can be inserted only in the batch's creating transaction (`xid8`). Deferred
+checks validate nonempty per-asset zero sums and the four exact settlement legs.
+Opening equity is deliberately permitted to be negative; client balances and
+positions are not. Correct mistakes with new compensating batches, not history edits.
+
+`private.retire_requests()` is administrator-only. Run daily using a maintenance
+scheduler: it clears responses older than 30 days and marks keys retired, retaining
+actor/operation/key/payload. Replays of a retired key return a conflict and never
+post again. Inspect the original batch before initiating a genuinely new request.
+This trades small permanent tombstones for protection against delayed retries.
+
+Account/trade versions increment in database triggers. They support compare-and-swap
+edits (`UPDATE ... WHERE version=:expected`); posting continues to use row locks.
+No trade-edit API is currently exposed, so no artificial version field is required
+from settlement clients. `test_integrity.py` covers immutability, deferred rejection,
+closed batches, key retirement without duplicate funding, and stale-version updates.
+
+## Test evidence
+
 `backend/tests/test_rls.py` verifies FORCE on every table, outsider isolation even
 under SET ROLE tt_owner, cross-user access denial, auditor write denial, forged
 actor rejection, JWT-subject precedence and migration checksum protection.
