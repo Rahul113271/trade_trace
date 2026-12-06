@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 import logging
+import json
 from typing import Annotated
 from uuid import UUID
 import psycopg
@@ -11,10 +12,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from .auth import actor
 from .config import settings
 from .transactions import run_transaction
+from .observability import install, error_response
 
-app = FastAPI(title='TradeTrace', version='0.1.0', docs_url=None, redoc_url=None)
+app = FastAPI(title='TradeTrace settlement simulator', version='0.2.0', redoc_url=None,
+              description='Simulated cash and whole-share settlement. Verified bearer identity and database scopes authorize every business request. Model scores are advisory.')
 app.add_middleware(CORSMiddleware, allow_origins=[settings().frontend_origin],
-                   allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'])
+                   allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'], expose_headers=['X-Request-ID'])
 Actor = Annotated[UUID, Depends(actor)]
 logger = logging.getLogger('tradetrace')
 
@@ -27,7 +30,7 @@ async def bounded_body(request: Request, call_next):
         async for chunk in request.stream():
             body.extend(chunk)
             if len(body) > 4096:
-                return JSONResponse({'detail': 'Request too large'}, status_code=413)
+                return error_response(request, 413, 'Request too large', 'body_too_large')
         request._body = bytes(body)
     response = await call_next(request)
     response.headers['Cache-Control'] = 'no-store'
@@ -38,13 +41,14 @@ async def bounded_body(request: Request, call_next):
 @app.exception_handler(psycopg.Error)
 async def database_error(request: Request, exc: psycopg.Error):
     # Never log SQL, parameters, URLs, credentials, or the exception message.
-    logger.warning('database_request_failed type=%s sqlstate=%s', type(exc).__name__, exc.sqlstate or 'unavailable')
+    logger.warning(json.dumps({'event': 'database_request_failed', 'request_id': getattr(request.state,'request_id',None),
+                               'type': type(exc).__name__, 'sqlstate': exc.sqlstate or 'unavailable'}))
     code = {'42501': 403, '22023': 409, 'P0002': 404}.get(exc.sqlstate, 503)
     messages = {403: 'Permission denied', 409: 'Request conflicts with current state or idempotency key',
                 404: 'Resource not found', 503: 'Request unavailable; retry with the same request ID'}
     if code == 503 and request.method == 'GET':
         messages[503] = 'Database temporarily unavailable. Your sign-in is valid; please refresh to try again.'
-    return JSONResponse({'detail': messages[code]}, status_code=code)
+    return error_response(request, code, messages[code], 'database_'+str(code))
 
 
 @contextmanager
@@ -87,6 +91,17 @@ class Funding(Mutation):
 @app.get('/health')
 def health():
     return {'status': 'ok'}
+
+
+@app.get('/ready', tags=['Operations'], summary='Check database availability')
+def readiness():
+    try:
+        with psycopg.connect(settings().database_url,connect_timeout=3) as conn:
+            conn.execute("SET LOCAL statement_timeout='2s'")
+            conn.execute('SELECT 1').fetchone()
+        return {'status':'ready'}
+    except psycopg.Error:
+        return JSONResponse({'status':'not_ready'},status_code=503)
 
 
 @app.get('/trades')
@@ -153,3 +168,7 @@ def reconciliation(user: Actor, limit: int = Query(50, ge=1, le=100), offset: in
         balances = conn.execute('SELECT *,balance=journal_balance AS matches FROM private.reconciliation_view ORDER BY account_id,asset LIMIT %s OFFSET %s', (limit, offset)).fetchall()
         batches = conn.execute('SELECT * FROM private.batch_view ORDER BY created_at DESC,id LIMIT %s OFFSET %s', (limit, offset)).fetchall()
     return {'balances': balances, 'batches': batches}
+
+
+# Last added middleware runs outermost, including on validation/body-limit errors.
+install(app)

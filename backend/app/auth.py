@@ -1,6 +1,7 @@
 from functools import lru_cache
 from uuid import UUID
 import logging
+import json
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -33,5 +34,5 @@ def actor(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) ->
         return UUID(claims['sub'])
     except (jwt.PyJWTError, ValueError, KeyError) as exc:
         # Only the exception type: never log bearer tokens, claims, or key material.
-        logging.getLogger(__name__).warning('Authentication rejected: %s', type(exc).__name__)
+        logging.getLogger('tradetrace').warning(json.dumps({'event':'authentication_rejected','type':type(exc).__name__}))
         raise HTTPException(401, 'Invalid or expired access token', headers={'WWW-Authenticate': 'Bearer'}) from None
