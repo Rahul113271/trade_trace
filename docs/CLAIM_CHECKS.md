@@ -42,3 +42,13 @@ ML remains advisory and trained/evaluated on synthetic data only. Three hosted r
 password sign-ins plus an actual simulated settlement are still pending; HTTP 200
 and a visible sign-in form do not establish that flow. Do not claim verified
 end-to-end public deployment on the resume until this gate passes.
+
+## Hosted operator checkpoint
+
+Observed the real operator session on the canonical Vercel origin with scoped trades
+and matched reconciliation. Added Trade D - hosted acceptance test (one ACME share,
+INR 1,000) and submitted settlement through the browser. The API recorded an
+INR 998.90 cash shortfall, left the trade open and posted no settlement batch.
+Funding and auditor live sessions and the successful retry are still pending.
+Render healthCheckPath is now /ready, saved in the dashboard and confirmed through
+the service API. No paid service was enabled.

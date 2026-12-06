@@ -16,8 +16,8 @@
   Persistent external log drains and ongoing alerting have not been configured.
 - Use the canonical frontend URL above: backend CORS accepts that exact origin.
   Other Vercel aliases are not authorized API origins.
-- The Render creation connector did not expose healthCheckPath; configure `/ready`
-  in the Render dashboard. The endpoint itself passed a live database check.
+- Render healthCheckPath is configured to `/ready`, verified through the service API.
+  The endpoint itself passed a live database check.
 - Confirm Supabase Auth site/redirect URL settings for the canonical frontend before
   enabling email confirmation/recovery flows. Existing email/password login does
   not require an external OAuth redirect.
