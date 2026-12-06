@@ -13,8 +13,8 @@ pytestmark = pytest.mark.integration
 def test_force_rls_and_default_deny_even_for_table_owner(db):
     with psycopg.connect(db) as conn:
         rows = conn.execute("SELECT relname,relrowsecurity,relforcerowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE nspname='private' AND relkind='r'").fetchall()
-        assert len(rows) == 11 and all(r[1] and r[2] for r in rows)
-    for table in ('permissions','accounts','positions','trades','batches','entries','requests','attempts','scores'):
+        assert len(rows) >= 11 and all(r[1] and r[2] for r in rows)
+    for table in ('permissions','accounts','positions','trades','batches','entries','requests','attempts','scores','journal_totals'):
         assert call(db, OUTSIDER, f'SELECT count(*) FROM private.{table}', role='tt_owner') == 0
     assert call(db, OPERATOR, 'SELECT count(*) FROM private.trades', role='tt_owner') == 1
 

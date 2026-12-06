@@ -21,6 +21,7 @@ dash = deny. DELETE is denied for every business role.
 | scores | S | S | S |
 | requests | S / I / U: own authorized settlement | S / I / U: own authorized funding | No business writes |
 | write_limits | Own counter via limiter only | Own counter via limiter only | Own counter via limiter only |
+| journal_totals | S | S | S |
 
 The limiter is operational bookkeeping; a denied write still consumes rate capacity.
 It does not give auditors business-write permission. Views can be narrower than
@@ -121,6 +122,39 @@ stress test; HTTP requests remain subject to the 30-write/minute actor limit.
 
 See [recorded local benchmark](concurrency-results.json). Timing includes connection
 establishment and is hardware-dependent; it is not a production capacity claim.
+
+## Query plans and reconciliation strategy
+
+On 20,001 trades the same scoped first-page query took **3725.981 ms before** and
+**74.659 ms after** replacing per-row permission-function calls with hashed scope
+subplans. These are single local runs, not percentile/SLA measurements. Full
+`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` output is in [query-plans.json](query-plans.json).
+Reproduce with `PLAN_OUTPUT=docs/query-plans.json` and `test_reconciliation.py`.
+The test also checks that both plans return 50 rows; security regressions are
+checked separately. No planner flags are forced.
+
+```sql
+-- Before: per-row private.allowed('read', t.id).
+-- After: one scope-set evaluation, backed by permissions(actor,permission,resource).
+WHERE t.id IN (SELECT private.scope_resources('read'))
+```
+
+A deadline index was experimentally rejected: it did not improve the protected
+view's plan. Existing permission/trade/entry indexes and new buyer/seller/account
+join indexes are retained. Do not add indexes solely to make the diagram larger.
+
+`journal_totals(account_id,asset)` is an incrementally maintained summary table.
+An INSERT trigger updates it in the posting transaction; failed transactions roll
+it back. The dashboard joins the small summary instead of repeatedly summing
+entries. There is no asynchronous refresh window. Full-journal reconciliation
+remains the independent audit/restore check. Rebuilding the summary is an explicit
+maintenance operation on a restored copy first, not an unprotected user endpoint.
+
+Date partitioning is deferred. This demo has neither retention-driven deletions
+nor enough measured journal volume to justify it. Partitioning entries by date
+would require redesigning the global entry key and batch references, and would
+not help the principal account/asset and batch lookups by itself. Revisit when
+measured table size, vacuum cost and time-bounded queries justify that migration.
 
 `backend/tests/test_rls.py` verifies FORCE on every table, outsider isolation even
 under SET ROLE tt_owner, cross-user access denial, auditor write denial, forged
