@@ -3,6 +3,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { Edges } from '@react-three/drei'
 import * as THREE from 'three'
 import { theme } from '../../theme'
+import { HeroStaticFallback } from './HeroStaticFallback'
 
 class WebGLErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false }
@@ -79,14 +80,7 @@ function BrutalistBlocks({ pointer }: { pointer: React.MutableRefObject<{ x: num
   )
 }
 
-export function HeroStaticFallback() {
-  return (
-    <div className="hero-3d-fallback" aria-label="Cash and share settlement blocks">
-      <div className="hero-block-static hero-block-static--cash">₹ CASH BLOCK</div>
-      <div className="hero-block-static hero-block-static--share">SHARES BLOCK</div>
-    </div>
-  )
-}
+// Static fallback lives in ./HeroStaticFallback.tsx so the 3D chunk stays code-split.
 
 export default function HeroLedgerScene() {
   const containerRef = useRef<HTMLDivElement>(null)

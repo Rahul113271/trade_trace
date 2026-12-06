@@ -14,7 +14,7 @@ import { SettlementAnimation, type SettlementAnimState } from './components/Sett
 import { StatTile } from './components/StatTile'
 import { StatusSticker } from './components/StatusSticker'
 import { Tilt3D } from './components/Tilt3D'
-import { HeroStaticFallback } from './components/3d/HeroLedgerScene'
+import { HeroStaticFallback } from './components/3d/HeroStaticFallback'
 
 const HeroLedgerScene = lazy(() => import('./components/3d/HeroLedgerScene'))
 
