@@ -16,6 +16,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 FEATURES = ['cash_coverage', 'share_coverage', 'hours_remaining']
+FEATURES_V3 = FEATURES + ['counterparty_late_rate', 'log_trade_value', 'snapshot_hour_utc']
 VERSION = 'simulated-logistic-v2'
 WARNING = 'Synthetic labels only; not validated on real settlement outcomes. Advisory, not settlement authorization.'
 
@@ -38,19 +39,24 @@ def evaluate(y, probabilities):
 
 
 def predict(artifact, features):
-    values = np.array([[float(features[name]) for name in FEATURES]])
+    names=artifact.get('features',FEATURES)
+    if names not in (FEATURES,FEATURES_V3):
+        raise ValueError('Unsupported feature contract')
+    values = np.array([[float(features[name]) for name in names]])
     if not np.isfinite(values).all() or (values < 0).any() or (values[0, :2] > 2).any():
         raise ValueError('Invalid feature snapshot')
     horizon = artifact.get('max_hours_remaining', 48)
     if values[0, 2] > horizon:
         raise ValueError('Snapshot outside the supported model horizon')
+    if names==FEATURES_V3 and (values[0,3]>1 or values[0,5]>=24):
+        raise ValueError('Invalid history or hour')
     model = artifact['model']
     probability = float(model.predict_proba(values)[0, 1])
-    details = {name: float(values[0, i]) for i, name in enumerate(FEATURES)}
-    if artifact.get('model_type') == 'histogram_gradient_boosting':
+    details = {name: float(values[0, i]) for i, name in enumerate(names)}
+    if artifact.get('model_type') in ('histogram_gradient_boosting','calibrated_histogram_gradient_boosting'):
         # One-feature substitutions, not additive attribution or causal effects.
-        references = [1., 1., 24.]
-        variants = np.repeat(values, len(FEATURES), axis=0)
+        references = [1., 1., 24., .1, float(np.log1p(10000)), 12.][:len(names)]
+        variants = np.repeat(values, len(names), axis=0)
         for i, reference in enumerate(references):
             variants[i, i] = reference
         alternatives = model.predict_proba(variants)[:, 1]
@@ -58,9 +64,9 @@ def predict(artifact, features):
         details['factors'] = [{'feature': name, 'reference_value': references[i],
                               'risk_difference_percentage_points': float((probability-alternatives[i])*100),
                               'direction': 'raises' if probability>alternatives[i] else 'lowers' if probability<alternatives[i] else 'does not change'}
-                             for i, name in enumerate(FEATURES)]
+                             for i, name in enumerate(names)]
         ranges = artifact.get('training_ranges', {})
-        details['outside_training_range'] = [name for i,name in enumerate(FEATURES)
+        details['outside_training_range'] = [name for i,name in enumerate(names)
                                              if name in ranges and not ranges[name][0]<=values[0,i]<=ranges[name][1]]
     else:
         # Exact additive contributions to log odds relative to the training mean.
@@ -108,14 +114,21 @@ def score():
         raise RuntimeError('Trusted model digest mismatch')
     # joblib can execute code. Only a reviewed artifact with a deployment-pinned hash is loaded.
     artifact = joblib.load(path)
-    if artifact['features'] != FEATURES:
+    if artifact['features'] not in (FEATURES,FEATURES_V3):
         raise RuntimeError('Model feature contract mismatch')
     with psycopg.connect(os.environ['SCORER_DATABASE_URL'], row_factory=dict_row) as conn:
-        snapshots = conn.execute('SELECT * FROM private.feature_snapshot ORDER BY trade_id LIMIT 1000').fetchall()
+        if not conn.execute('SELECT pg_try_advisory_xact_lock(742019362) AS locked').fetchone()['locked']:
+            print('Scoring already running; skipped overlapping invocation')
+            return
+        snapshots = conn.execute('SELECT * FROM private.unscored_snapshots(%s)',(artifact['version'],)).fetchall()
+        if artifact.get('drift_reference'):
+            from .drift import check_drift
+            x=np.array([[float(s[n]) for n in artifact['features']] for s in snapshots])
+            print(json.dumps({'event':'scoring_drift','report':check_drift(x,artifact['features'],artifact['drift_reference'])}))
         saved = 0
         skipped = 0
         for s in snapshots:
-            features = {name: s[name] for name in FEATURES}
+            features = {name: s[name] for name in artifact['features']}
             try:
                 probability, details = predict(artifact, features)
             except ValueError:

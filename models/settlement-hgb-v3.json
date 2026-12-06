@@ -1,0 +1,173 @@
+{
+  "version": "synthetic-settlement-hgb-v3",
+  "sha256": "e5641c3daa30395ff7680255e7686ba6225744c2b74edeb32faa986236c3f22e",
+  "dataset_sha256": "402463ad921e15ecbca3cb78996221cb076d2d6b293c60e68c70654a38977b0c",
+  "features": [
+    "cash_coverage",
+    "share_coverage",
+    "hours_remaining",
+    "counterparty_late_rate",
+    "log_trade_value",
+    "snapshot_hour_utc"
+  ],
+  "splits": {
+    "train": 2868,
+    "validation": 954,
+    "test": 925
+  },
+  "excluded": {
+    "unlabelled": 236,
+    "outcome_not_known_at_boundary": 17
+  },
+  "raw_test": {
+    "roc_auc": 0.8836861436385536,
+    "average_precision": 0.8264359225531327,
+    "brier_score": 0.1349187017798532,
+    "log_loss": 0.41338129595451967,
+    "threshold": 0.5,
+    "confusion_matrix_tn_fp_fn_tp": [
+      467,
+      102,
+      95,
+      261
+    ],
+    "reliability_bins": [
+      {
+        "lower": 0.0,
+        "count": 381,
+        "mean_prediction": 0.05684798068106903,
+        "observed_failure_rate": 0.05774278215223097
+      },
+      {
+        "lower": 0.2,
+        "count": 105,
+        "mean_prediction": 0.3068776642478759,
+        "observed_failure_rate": 0.3047619047619048
+      },
+      {
+        "lower": 0.4,
+        "count": 134,
+        "mean_prediction": 0.4963026188477977,
+        "observed_failure_rate": 0.5223880597014925
+      },
+      {
+        "lower": 0.6,
+        "count": 111,
+        "mean_prediction": 0.7014632290554162,
+        "observed_failure_rate": 0.5855855855855856
+      },
+      {
+        "lower": 0.8,
+        "count": 194,
+        "mean_prediction": 0.900817376746766,
+        "observed_failure_rate": 0.8608247422680413
+      }
+    ]
+  },
+  "calibrated_test": {
+    "roc_auc": 0.8836861436385536,
+    "average_precision": 0.8264359225531327,
+    "brier_score": 0.13371583859695654,
+    "log_loss": 0.4109013370263487,
+    "threshold": 0.5,
+    "confusion_matrix_tn_fp_fn_tp": [
+      479,
+      90,
+      106,
+      250
+    ],
+    "reliability_bins": [
+      {
+        "lower": 0.0,
+        "count": 373,
+        "mean_prediction": 0.06561361198512042,
+        "observed_failure_rate": 0.05630026809651475
+      },
+      {
+        "lower": 0.2,
+        "count": 126,
+        "mean_prediction": 0.303688934015474,
+        "observed_failure_rate": 0.30952380952380953
+      },
+      {
+        "lower": 0.4,
+        "count": 148,
+        "mean_prediction": 0.48980115686593034,
+        "observed_failure_rate": 0.5202702702702703
+      },
+      {
+        "lower": 0.6,
+        "count": 129,
+        "mean_prediction": 0.7067715217654282,
+        "observed_failure_rate": 0.6434108527131783
+      },
+      {
+        "lower": 0.8,
+        "count": 149,
+        "mean_prediction": 0.8850024389742666,
+        "observed_failure_rate": 0.912751677852349
+      }
+    ]
+  },
+  "importance": {
+    "cash_coverage": {
+      "mean_brier_increase": 0.06163468625688808,
+      "std": 0.003284663889375782
+    },
+    "share_coverage": {
+      "mean_brier_increase": 0.06434276831564119,
+      "std": 0.005208731366977746
+    },
+    "hours_remaining": {
+      "mean_brier_increase": 0.07301050350710796,
+      "std": 0.0046003706145207185
+    },
+    "counterparty_late_rate": {
+      "mean_brier_increase": 0.010806102183775198,
+      "std": 0.001480558557375767
+    },
+    "log_trade_value": {
+      "mean_brier_increase": -0.0012338144537889367,
+      "std": 0.0012953738445625133
+    },
+    "snapshot_hour_utc": {
+      "mean_brier_increase": 0.0012148409370445867,
+      "std": 0.0007791306683803313
+    }
+  },
+  "test_drift": {
+    "status": "alert",
+    "rows": 925,
+    "features": {
+      "cash_coverage": {
+        "psi": 0.011424324194461906,
+        "alert": false
+      },
+      "share_coverage": {
+        "psi": 0.015607592308768096,
+        "alert": false
+      },
+      "hours_remaining": {
+        "psi": 0.013879145749129969,
+        "alert": false
+      },
+      "counterparty_late_rate": {
+        "psi": 1.4932639983113976,
+        "alert": true
+      },
+      "log_trade_value": {
+        "psi": 0.03378210313653227,
+        "alert": false
+      },
+      "snapshot_hour_utc": {
+        "psi": 0.008808142776908138,
+        "alert": false
+      }
+    },
+    "threshold": 0.2,
+    "note": "Heuristic distribution shift; not a model accuracy test."
+  },
+  "warning": "Synthetic labels only; not validated on real settlement outcomes. Advisory, not settlement authorization.",
+  "protocol": "Fixed HGB trained on train; sigmoid fitted on validation; test only reports metrics/importance. No test-based selection.",
+  "deployment": "Candidate prepared. Existing .env artifact selection is unchanged."
+}

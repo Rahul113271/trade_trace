@@ -4,6 +4,7 @@ import { createClient, type Session } from '@supabase/supabase-js'
 import { Activity, ArrowDownUp, CheckCircle2, ClipboardList, Landmark, LogOut, RefreshCw, ShieldCheck } from 'lucide-react'
 import './style.css'
 import { authOptions } from './authStorage'
+import { referenceLabel } from './riskFormat'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -195,7 +196,7 @@ function App() {
 function Metric({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="metric"><span>{label}</span><strong>{value}</strong><small>{detail}</small></div> }
 function RiskAssessment({ score, trade }: { score: Score; trade: Trade }) {
   const f = score.features
-  const labels: Record<string, string> = { cash_coverage: 'Cash coverage', share_coverage: 'Share coverage', hours_remaining: 'Time remaining' }
+  const labels: Record<string, string> = { cash_coverage: 'Cash coverage', share_coverage: 'Share coverage', hours_remaining: 'Time remaining', counterparty_late_rate: 'Counterparty history', log_trade_value: 'Trade size', snapshot_hour_utc: 'Snapshot hour' }
   return <div className="score">
     <strong>{(score.probability * 100).toFixed(1)}% simulated failure risk</strong>
     <p className="muted">Experimental model trained on synthetic outcomes. This is not a verified forecast or permission to settle.</p>
@@ -208,7 +209,7 @@ function RiskAssessment({ score, trade }: { score: Score; trade: Trade }) {
       <p className="muted">Historical snapshot: funding or settlement since then may have changed these balances. PostgreSQL checks resources again when settling.</p>
       {!!f.outside_training_range?.length && <p role="status">Use caution: {f.outside_training_range.map(name => labels[name] || name).join(', ')} is outside the observed training range.</p>}
       {f.factors && <><h4>What influenced this estimate</h4><ul>{f.factors.map(factor => <li key={factor.feature}>{f.explanation_method === 'one_feature_reference'
-        ? `${labels[factor.feature] || factor.feature}: ${factor.direction} estimated risk by ${Math.abs(factor.risk_difference_percentage_points || 0).toFixed(1)} percentage points compared with ${factor.feature === 'hours_remaining' ? `${factor.reference_value} hours` : `${(factor.reference_value || 0) * 100}% coverage`}, holding other inputs fixed.`
+        ? `${labels[factor.feature] || factor.feature}: ${factor.direction} estimated risk by ${Math.abs(factor.risk_difference_percentage_points || 0).toFixed(1)} percentage points compared with ${referenceLabel(factor.feature, factor.reference_value)}, holding other inputs fixed.`
         : `${labels[factor.feature] || factor.feature} ${factor.direction} risk relative to the training average.`}</li>)}</ul><small>Model comparisons, not proof of cause. Individual differences should not be added together.</small></>}
       {f.evaluation && <small>Synthetic test set: ROC AUC {f.evaluation.roc_auc.toFixed(3)} · Brier score {f.evaluation.brier_score.toFixed(3)}. These do not measure real-world accuracy.</small>}
     </>}
