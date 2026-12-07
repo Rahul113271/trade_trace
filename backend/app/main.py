@@ -16,6 +16,9 @@ from .auth import actor
 from .config import settings
 from .transactions import run_transaction
 from .observability import install, error_response
+from .intake import parse_csv, ingest_rows, MAX_ROWS
+
+TRADE_SELECT = "SELECT t.*, i.state AS intake_state, i.created_by, i.checker_required, i.validated_by, i.settled_by FROM private.trade_view t LEFT JOIN private.intake_view i ON i.trade_id=t.id"
 
 @asynccontextmanager
 async def lifespan(app):
@@ -46,7 +49,7 @@ async def bounded_body(request: Request, call_next):
         body = bytearray()
         async for chunk in request.stream():
             body.extend(chunk)
-            if len(body) > 4096:
+            if len(body) > (256 * 1024 if request.url.path in ('/trades/ingest', '/trades/import') else 4096):
                 return error_response(request, 413, 'Request too large', 'body_too_large')
         request._body = bytes(body)
     response = await call_next(request)
@@ -63,6 +66,9 @@ async def database_error(request: Request, exc: psycopg.Error):
     code = {'42501': 403, '22023': 409, 'P0002': 404}.get(exc.sqlstate, 503)
     messages = {403: 'Permission denied', 409: 'Request conflicts with current state or idempotency key',
                 404: 'Resource not found', 503: 'Request unavailable; retry with the same request ID'}
+    safe = {'Validate the captured trade before settlement', 'A different operator must settle this trade', 'Buyer and seller must differ', 'Quantity must be positive whole shares', 'Price must be positive', 'Deadline must be in the next 48 hours', 'Security is not in the active reference catalogue', 'Quantity must match the security lot size', 'Price must match the illustrative tick size', 'Price is outside the configured illustrative reference band', 'Trade name is required'}
+    if code in (403,409) and exc.diag.message_primary in safe:
+        messages[code] = exc.diag.message_primary
     if code == 503 and request.method == 'GET':
         messages[503] = 'Database temporarily unavailable. Your sign-in is valid; please refresh to try again.'
     return error_response(request, code, messages[code], 'database_'+str(code))
@@ -101,7 +107,7 @@ class Mutation(BaseModel):
     request_id: UUID
 
 
-class TradeCreation(Mutation):
+class TradeRegistration(Mutation):
     label: str = Field(min_length=1, max_length=80)
     buyer: UUID
     seller: UUID
@@ -109,6 +115,7 @@ class TradeCreation(Mutation):
     quantity: int = Field(strict=True, gt=0, le=100_000_000)
     price_paise: int = Field(strict=True, gt=0, le=100_000_000)
     deadline: datetime
+    external_trade_ref: str | None = Field(default=None, pattern=r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$')
 
 
 class Funding(Mutation):
@@ -135,18 +142,75 @@ def readiness():
 def trade_options(user: Actor):
     with connection(user) as conn:
         options = conn.execute('SELECT private.creation_options() AS value').fetchone()['value']
-    return {'pairs': options}
+        securities = conn.execute('SELECT * FROM private.security_options()').fetchall()
+    return {'pairs': options, 'securities': securities}
 
 
-@app.post('/trades', tags=['Trades'], summary='Create a scoped simulated trade')
-def create_trade(body: TradeCreation, user: Actor):
+@app.post('/trades', tags=['Trades'], summary='Register executed trade')
+def register_executed_trade(body: TradeRegistration, user: Actor):
     if body.deadline.tzinfo is None:
         raise HTTPException(422, 'Deadline must include a timezone')
     limit_write(user)
+    if body.external_trade_ref:
+        payload = body.model_dump(mode='json', exclude={'request_id', 'external_trade_ref'})
+        report = run_transaction(lambda: connection(user), lambda conn: ingest_rows(conn, [dict(row=1,source='MANUAL',external_trade_ref=body.external_trade_ref,trade=payload)]))
+        row = report['results'][0]
+        if row['status']=='rejected':
+            raise HTTPException(409, row['error'])
+        return {'trade_id': row['trade_id'], 'status': 'created'}
     return run_transaction(lambda: connection(user), lambda conn: conn.execute(
         'SELECT private.create_trade(%s,%s,%s,%s,%s,%s,%s,%s) AS result',
         (body.request_id, body.label, body.buyer, body.seller, body.symbol, body.quantity, body.price_paise, body.deadline)
     ).fetchone()['result'])
+
+
+
+class FeedRow(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    source: str = Field(max_length=32)
+    external_trade_ref: str = Field(max_length=80)
+    trade: dict
+
+
+class FeedBatch(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    trades: list[FeedRow] = Field(min_length=1, max_length=MAX_ROWS)
+    atomic: bool = False
+
+
+class CSVImport(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    csv: str = Field(max_length=128*1024)
+    atomic: bool = True
+
+
+@app.post('/trades/ingest', tags=['Intake'], summary='Ingest simulated executed trades')
+def ingest(body: FeedBatch, user: Actor):
+    limit_write(user)
+    rows = [dict(row=i+1, **item.model_dump()) for i,item in enumerate(body.trades)]
+    return run_transaction(lambda: connection(user), lambda conn: ingest_rows(conn, rows, body.atomic))
+
+
+@app.post('/trades/import', tags=['Intake'], summary='Import executed-trade CSV with per-row results')
+def import_csv(body: CSVImport, user: Actor):
+    limit_write(user)
+    try:
+        rows = parse_csv(body.csv)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return run_transaction(lambda: connection(user), lambda conn: ingest_rows(conn, rows, body.atomic))
+
+
+@app.get('/ingestion-log', tags=['Intake'])
+def ingestion_log(user: Actor, limit: int = Query(50,ge=1,le=100), offset: int = Query(0,ge=0,le=100000)):
+    with connection(user) as conn:
+        return conn.execute('SELECT * FROM private.ingestion_view ORDER BY received_at DESC,id DESC LIMIT %s OFFSET %s',(limit,offset)).fetchall()
+
+
+@app.post('/trades/{trade_id}/validate', tags=['Intake'], summary='Validate an executed trade before settlement')
+def validate_trade(trade_id: UUID, body: Mutation, user: Actor):
+    limit_write(user)
+    return run_transaction(lambda: connection(user), lambda conn: conn.execute('SELECT private.validate_trade(%s) AS value',(trade_id,)).fetchone()['value'])
 
 
 @app.post('/trades/{trade_id}/score', tags=['Trades'], summary='Retry unavailable advisory scoring')
@@ -160,7 +224,7 @@ def retry_score(trade_id: UUID, body: Mutation, user: Actor):
 @app.get('/trades')
 def trades(user: Actor, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0, le=100000)):
     with connection(user) as conn:
-        result = conn.execute('SELECT * FROM private.trade_view ORDER BY deadline,id LIMIT %s OFFSET %s', (limit, offset)).fetchall()
+        result = conn.execute(TRADE_SELECT+' ORDER BY t.deadline,t.id LIMIT %s OFFSET %s', (limit, offset)).fetchall()
     return result
 
 
@@ -173,7 +237,7 @@ def dashboard(user: Actor, limit: int = Query(50, ge=1, le=100), offset: int = Q
             EXISTS(SELECT 1 FROM private.trade_view WHERE can_settle) AS can_settle,
             EXISTS(SELECT 1 FROM private.account_view WHERE can_fund) AS can_fund,
             (EXISTS(SELECT 1 FROM private.trade_view) OR EXISTS(SELECT 1 FROM private.account_view)) AS can_read''').fetchone()
-        trades = conn.execute('SELECT * FROM private.trade_view ORDER BY deadline,id LIMIT %s OFFSET %s', (limit, offset)).fetchall()
+        trades = conn.execute(TRADE_SELECT+' ORDER BY t.deadline,t.id LIMIT %s OFFSET %s', (limit, offset)).fetchall()
         accounts = conn.execute('SELECT * FROM private.account_view ORDER BY id LIMIT %s OFFSET %s', (limit, offset)).fetchall()
         balances = conn.execute('SELECT *,balance=journal_balance AS matches FROM private.reconciliation_view ORDER BY account_id,asset LIMIT %s OFFSET %s', (limit, offset)).fetchall()
         batches = conn.execute('SELECT * FROM private.batch_view ORDER BY created_at DESC,id LIMIT %s OFFSET %s', (limit, offset)).fetchall()
@@ -192,7 +256,7 @@ def accounts(user: Actor, limit: int = Query(50, ge=1, le=100), offset: int = Qu
 def trade_detail(trade_id: UUID, user: Actor):
     with connection(user) as conn:
         conn.execute("SELECT private.require_permission('read',%s)", (trade_id,))
-        result = conn.execute('SELECT * FROM private.trade_view WHERE id=%s', (trade_id,)).fetchone()
+        result = conn.execute(TRADE_SELECT+' WHERE t.id=%s', (trade_id,)).fetchone()
     if not result:
         raise HTTPException(404, 'Resource not found')
     return result
@@ -204,10 +268,11 @@ def timeline(trade_id: UUID, user: Actor, limit: int = Query(50, ge=1, le=100), 
         conn.execute("SELECT private.require_permission('read',%s)", (trade_id,))
         attempts = conn.execute('SELECT * FROM private.timeline_view WHERE trade_id=%s ORDER BY created_at DESC,id DESC LIMIT %s OFFSET %s', (trade_id, limit, offset)).fetchall()
         scores = conn.execute('SELECT * FROM private.score_view WHERE trade_id=%s ORDER BY scored_at DESC,id DESC LIMIT %s OFFSET %s', (trade_id, limit, offset)).fetchall()
+        events = conn.execute('SELECT * FROM private.event_view WHERE trade_id=%s ORDER BY created_at DESC,id DESC LIMIT %s OFFSET %s', (trade_id,limit,offset)).fetchall()
         job = conn.execute('SELECT private.score_status(%s) AS value', (trade_id,)).fetchone()['value']
     if job['status'] == 'pending' and not os.getenv('SCORER_DATABASE_URL'):
         job = dict(status='unavailable', reason='Scoring worker is not configured; job remains queued')
-    return {'attempts': attempts, 'scores': scores, 'scoring': job}
+    return {'attempts': attempts, 'scores': scores, 'scoring': job, 'events': events}
 
 
 @app.post('/trades/{trade_id}/settle')

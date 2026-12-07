@@ -13,7 +13,7 @@ from test_api import client, headers
 pytestmark=pytest.mark.integration
 
 def body():
-    return dict(request_id=str(uuid4()),label='Trade E',buyer=str(BUYER),seller=str(SELLER),symbol='ACME',quantity=10,price_paise=100000,deadline=(datetime.now(timezone.utc)+timedelta(hours=24)).isoformat())
+    return dict(request_id=str(uuid4()),label='Trade E',buyer=str(BUYER),seller=str(SELLER),symbol='INFY',quantity=10,price_paise=100000,deadline=(datetime.now(timezone.utc)+timedelta(hours=24)).isoformat())
 
 def provision(db):
     with psycopg.connect(db) as conn:
@@ -27,7 +27,7 @@ def worker_env(db,monkeypatch):
 
 def test_create_score_fund_settle_reconcile(client,db,monkeypatch):
     provision(db)
-    assert client.get('/trade-options',headers=headers(OPERATOR)).json()['pairs'][0]['symbols']==['ACME']
+    assert 'INFY' in client.get('/trade-options',headers=headers(OPERATOR)).json()['pairs'][0]['symbols']
     request=body()
     first=client.post('/trades',headers=headers(OPERATOR),json=request)
     assert first.status_code==200
@@ -38,8 +38,10 @@ def test_create_score_fund_settle_reconcile(client,db,monkeypatch):
     assert process_jobs()==0
     timeline=client.get(f'/trades/{tid}/timeline',headers=headers(AUDITOR)).json()
     assert timeline['scoring']['status']=='scored' and len(timeline['scores'])==1
+    assert client.post(f'/trades/{tid}/validate',headers=headers(OPERATOR),json={'request_id':str(uuid4())}).status_code==200
     assert client.post(f'/trades/{tid}/settle',headers=headers(OPERATOR),json={'request_id':str(uuid4())}).json()['status']=='insufficient_resources'
     assert client.post(f'/accounts/{BUYER}/top-ups',headers=headers(FUNDER),json={'request_id':str(uuid4()),'amount_paise':200000}).status_code==200
+    assert client.post(f'/trades/{tid}/validate',headers=headers(OPERATOR),json={'request_id':str(uuid4())}).status_code==200
     result=client.post(f'/trades/{tid}/settle',headers=headers(OPERATOR),json={'request_id':str(uuid4())}).json()
     assert result['status']=='settled'
     assert client.post(f'/trades/{tid}/score',headers=headers(OPERATOR),json={'request_id':str(uuid4())}).status_code==409
@@ -65,6 +67,7 @@ def test_model_unavailable_is_retryable_and_settlement_independent(client,db,mon
     assert process_jobs()==1
     assert client.get(f'/trades/{tid}/timeline',headers=headers(OPERATOR)).json()['scoring']['status']=='unavailable'
     assert client.post(f'/trades/{tid}/score',headers=headers(AUDITOR),json={'request_id':str(uuid4())}).status_code==403
+    assert client.post(f'/trades/{tid}/validate',headers=headers(OPERATOR),json={'request_id':str(uuid4())}).status_code==200
     assert client.post(f'/trades/{tid}/settle',headers=headers(OPERATOR),json={'request_id':str(uuid4())}).json()['status']=='insufficient_resources'
     assert client.post(f'/trades/{tid}/score',headers=headers(OPERATOR),json={'request_id':str(uuid4())}).status_code==200
     worker_env(db,monkeypatch)
