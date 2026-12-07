@@ -1,4 +1,7 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, asynccontextmanager
+from datetime import datetime
+import os
+from threading import Event, Thread
 import logging
 import json
 from typing import Annotated
@@ -14,7 +17,21 @@ from .config import settings
 from .transactions import run_transaction
 from .observability import install, error_response
 
-app = FastAPI(title='TradeTrace settlement simulator', version='0.2.0', redoc_url=None,
+@asynccontextmanager
+async def lifespan(app):
+    from .jobs import worker_loop
+    stop = Event()
+    thread = None
+    if os.getenv('SCORER_DATABASE_URL'):
+        thread = Thread(target=worker_loop, args=(stop,), daemon=True, name='advisory-scorer')
+        thread.start()
+    yield
+    stop.set()
+    if thread:
+        thread.join(timeout=2)
+
+
+app = FastAPI(lifespan=lifespan, title='TradeTrace settlement simulator', version='0.2.0', redoc_url=None,
               description='Simulated cash and whole-share settlement. Verified bearer identity and database scopes authorize every business request. Model scores are advisory.')
 app.add_middleware(CORSMiddleware, allow_origins=[settings().frontend_origin],
                    allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'], expose_headers=['X-Request-ID'])
@@ -84,6 +101,16 @@ class Mutation(BaseModel):
     request_id: UUID
 
 
+class TradeCreation(Mutation):
+    label: str = Field(min_length=1, max_length=80)
+    buyer: UUID
+    seller: UUID
+    symbol: str = Field(pattern=r'^[A-Z][A-Z0-9.]{0,15}$')
+    quantity: int = Field(strict=True, gt=0, le=100_000_000)
+    price_paise: int = Field(strict=True, gt=0, le=100_000_000)
+    deadline: datetime
+
+
 class Funding(Mutation):
     amount_paise: int = Field(strict=True, gt=0, le=10_000_000_000)
 
@@ -102,6 +129,32 @@ def readiness():
         return {'status':'ready'}
     except psycopg.Error:
         return JSONResponse({'status':'not_ready'},status_code=503)
+
+
+@app.get('/trade-options', tags=['Trades'])
+def trade_options(user: Actor):
+    with connection(user) as conn:
+        options = conn.execute('SELECT private.creation_options() AS value').fetchone()['value']
+    return {'pairs': options}
+
+
+@app.post('/trades', tags=['Trades'], summary='Create a scoped simulated trade')
+def create_trade(body: TradeCreation, user: Actor):
+    if body.deadline.tzinfo is None:
+        raise HTTPException(422, 'Deadline must include a timezone')
+    limit_write(user)
+    return run_transaction(lambda: connection(user), lambda conn: conn.execute(
+        'SELECT private.create_trade(%s,%s,%s,%s,%s,%s,%s,%s) AS result',
+        (body.request_id, body.label, body.buyer, body.seller, body.symbol, body.quantity, body.price_paise, body.deadline)
+    ).fetchone()['result'])
+
+
+@app.post('/trades/{trade_id}/score', tags=['Trades'], summary='Retry unavailable advisory scoring')
+def retry_score(trade_id: UUID, body: Mutation, user: Actor):
+    limit_write(user)
+    with connection(user) as conn:
+        conn.execute('SELECT private.retry_score(%s)', (trade_id,))
+    return {'status': 'pending'}
 
 
 @app.get('/trades')
@@ -135,13 +188,26 @@ def accounts(user: Actor, limit: int = Query(50, ge=1, le=100), offset: int = Qu
     return result
 
 
+@app.get('/trades/{trade_id}', tags=['Trades'])
+def trade_detail(trade_id: UUID, user: Actor):
+    with connection(user) as conn:
+        conn.execute("SELECT private.require_permission('read',%s)", (trade_id,))
+        result = conn.execute('SELECT * FROM private.trade_view WHERE id=%s', (trade_id,)).fetchone()
+    if not result:
+        raise HTTPException(404, 'Resource not found')
+    return result
+
+
 @app.get('/trades/{trade_id}/timeline')
 def timeline(trade_id: UUID, user: Actor, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0, le=100000)):
     with connection(user) as conn:
         conn.execute("SELECT private.require_permission('read',%s)", (trade_id,))
         attempts = conn.execute('SELECT * FROM private.timeline_view WHERE trade_id=%s ORDER BY created_at DESC,id DESC LIMIT %s OFFSET %s', (trade_id, limit, offset)).fetchall()
         scores = conn.execute('SELECT * FROM private.score_view WHERE trade_id=%s ORDER BY scored_at DESC,id DESC LIMIT %s OFFSET %s', (trade_id, limit, offset)).fetchall()
-    return {'attempts': attempts, 'scores': scores}
+        job = conn.execute('SELECT private.score_status(%s) AS value', (trade_id,)).fetchone()['value']
+    if job['status'] == 'pending' and not os.getenv('SCORER_DATABASE_URL'):
+        job = dict(status='unavailable', reason='Scoring worker is not configured; job remains queued')
+    return {'attempts': attempts, 'scores': scores, 'scoring': job}
 
 
 @app.post('/trades/{trade_id}/settle')
