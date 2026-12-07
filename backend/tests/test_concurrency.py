@@ -18,7 +18,7 @@ def test_100_concurrent_shared_balance_settlements(db):
     trades = [uuid4() for _ in range(100)]
     with psycopg.connect(db) as conn:
         with conn.cursor() as cur:
-            cur.executemany("INSERT INTO private.trades(id,label,buyer,seller,symbol,quantity,price_paise,deadline) VALUES(%s,'Contention demo',%s,%s,'ACME',1,10000,now()+interval '1 day')",[(t,BUYER,SELLER) for t in trades])
+            cur.executemany("INSERT INTO private.trades(id,label,buyer,seller,symbol,quantity,price_paise,deadline) VALUES(%s,'Contention demo',%s,%s,'INFY',1,10000,now()+interval '1 day')",[(t,BUYER,SELLER) for t in trades])
             cur.executemany("INSERT INTO private.permissions VALUES(%s,'settle',%s)",[(OPERATOR,t) for t in trades])
     gate = Barrier(100)
     def post(tid):
@@ -40,7 +40,7 @@ def test_100_concurrent_shared_balance_settlements(db):
     with psycopg.connect(db) as conn:
         assert conn.execute('SELECT cash_paise FROM private.accounts WHERE id=%s',(BUYER,)).fetchone()[0]==0
         assert conn.execute("SELECT count(*) FROM private.batches WHERE kind='settlement'").fetchone()[0]==80
-        assert conn.execute("SELECT quantity FROM private.positions WHERE account_id=%s AND symbol='ACME'",(SELLER,)).fetchone()[0]==20
+        assert conn.execute("SELECT quantity FROM private.positions WHERE account_id=%s AND symbol='INFY'",(SELLER,)).fetchone()[0]==20
         assert conn.execute("SELECT count(*) FROM private.accounts a WHERE cash_paise<>coalesce((SELECT sum(delta) FROM private.entries e WHERE e.account_id=a.id AND asset='INR'),0)").fetchone()[0]==0
     timings=sorted(t for _,t in results)
     report={'requests':100,'concurrent_workers':100,'settled':80,'shortfalls':20,

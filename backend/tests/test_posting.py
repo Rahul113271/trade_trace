@@ -41,7 +41,7 @@ def test_shortfall_funding_and_same_trade_concurrent_retries(db):
     assert a == b and a['status'] == 'settled'
     with psycopg.connect(db) as conn:
         assert conn.execute("SELECT count(*) FROM private.batches WHERE trade_id=%s", (TRADE_B,)).fetchone()[0] == 1
-        assert conn.execute("SELECT asset,count(*) FROM private.entries WHERE batch_id=%s GROUP BY asset ORDER BY asset", (a['batch_id'],)).fetchall() == [('ACME', 2), ('INR', 2)]
+        assert conn.execute("SELECT asset,count(*) FROM private.entries WHERE batch_id=%s GROUP BY asset ORDER BY asset", (a['batch_id'],)).fetchall() == [('INFY', 2), ('INR', 2)]
     assert_reconciled(db)
 
 
@@ -87,7 +87,7 @@ def test_forced_mid_posting_error_rolls_back_everything(db):
     fund(db)
     with psycopg.connect(db) as conn:
         conn.execute("""CREATE FUNCTION private.force_failure() RETURNS trigger LANGUAGE plpgsql AS $$
-        BEGIN IF NEW.asset='ACME' THEN RAISE EXCEPTION 'forced failure'; END IF; RETURN NEW; END $$""")
+        BEGIN IF NEW.asset='INFY' THEN RAISE EXCEPTION 'forced failure'; END IF; RETURN NEW; END $$""")
         conn.execute('CREATE TRIGGER injected_failure BEFORE INSERT ON private.entries FOR EACH ROW EXECUTE FUNCTION private.force_failure()')
     with pytest.raises(psycopg.errors.RaiseException):
         settle(db)

@@ -9,7 +9,7 @@ pytestmark = pytest.mark.integration
 SQL = 'SELECT private.create_trade(%s,%s,%s,%s,%s,%s,%s,%s)'
 
 def args(**changes):
-    data = dict(rid=uuid4(), label='Trade E', buyer=BUYER, seller=SELLER, symbol='ACME', quantity=10, price=100000, deadline=datetime.now(timezone.utc)+timedelta(hours=24))
+    data = dict(rid=uuid4(), label='Trade E', buyer=BUYER, seller=SELLER, symbol='INFY', quantity=10, price=100000, deadline=datetime.now(timezone.utc)+timedelta(hours=24))
     data.update(changes)
     return tuple(data.values())
 

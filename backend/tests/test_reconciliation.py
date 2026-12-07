@@ -26,7 +26,7 @@ def test_summary_matches_full_journal_after_post_and_rollback(db):
 
 def test_scope_lookup_measured_plan(db):
     with psycopg.connect(db) as conn:
-        conn.execute("INSERT INTO private.trades(id,label,buyer,seller,symbol,quantity,price_paise,deadline) SELECT gen_random_uuid(),'Plan demo',%s,%s,'ACME',1,10000,now()+g*interval '1 minute' FROM generate_series(1,20000) g",(BUYER,SELLER))
+        conn.execute("INSERT INTO private.trades(id,label,buyer,seller,symbol,quantity,price_paise,deadline) SELECT gen_random_uuid(),'Plan demo',%s,%s,'INFY',1,10000,now()+g*interval '1 minute' FROM generate_series(1,20000) g",(BUYER,SELLER))
         conn.execute("INSERT INTO private.permissions SELECT %s,'read',id FROM private.trades ON CONFLICT DO NOTHING",(OPERATOR,))
         conn.execute('ANALYZE private.trades')
         conn.execute('ANALYZE private.permissions')
