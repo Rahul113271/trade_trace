@@ -63,3 +63,13 @@ def test_job_rollback_and_role_isolation(creation_db):
     assert call(creation_db,OPERATOR,'SELECT private.score_status(%s)',(tid,))['status']=='pending'
     with pytest.raises(psycopg.errors.InsufficientPrivilege): call(creation_db,OPERATOR,'SELECT private.next_score_job()')
     with pytest.raises(psycopg.errors.InsufficientPrivilege): call(creation_db,OPERATOR,SQL,args(),role='tt_scorer')
+
+
+def test_concurrent_duplicate_creation(creation_db):
+    from concurrent.futures import ThreadPoolExecutor
+    request=args()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results=list(pool.map(lambda _: call(creation_db,OPERATOR,SQL,request),range(8)))
+    assert len({r['trade_id'] for r in results})==1
+    with psycopg.connect(creation_db) as conn:
+        assert conn.execute('SELECT count(*) FROM private.scoring_jobs').fetchone()[0]==1
