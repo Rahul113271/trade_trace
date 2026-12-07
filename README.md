@@ -82,6 +82,15 @@ Model and integrity functions use separate non-login roles. Scoring cannot settl
 or fund. JWT subject comes from verification, never editable metadata. Database
 credentials remain a trusted-server boundary. [Policy details](docs/DATABASE.md).
 
+## Trade creation
+
+Operators with an explicitly provisioned account pair can use **Create trade**.
+The new trade opens in the detail panel and advisory scoring is queued automatically.
+Scoring runs while the web service is awake, using a separate database credential;
+paid cron stays disabled. Missing scoring never blocks settlement.
+
+See [creation permissions, policy matrix, setup and queue design](docs/TRADE_CREATION.md).
+
 ## Demonstration
 
 1. Score an open trade before its deadline with the independent worker.
