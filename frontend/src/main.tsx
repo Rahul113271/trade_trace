@@ -14,6 +14,7 @@ import { SettlementAnimation, type SettlementAnimState } from './components/Sett
 import { StatTile } from './components/StatTile'
 import { StatusSticker } from './components/StatusSticker'
 import { Tilt3D } from './components/Tilt3D'
+import { CreateTrade, type CreationPair } from './components/CreateTrade'
 import { LandingPage } from './components/LandingPage'
 import { HeroStaticFallback } from './components/3d/HeroStaticFallback'
 
@@ -28,7 +29,7 @@ type Trade = { id: string; label: string; buyer: string; seller: string; symbol:
 type Account = { id: string; name: string; cash_paise: number; can_fund: boolean }
 type Attempt = { id: number; outcome: string; created_at: string; cash_shortfall_paise: number; shares_shortfall: number; request_id: string; batch_id: string | null }
 type Score = { id: number; probability: number; model_version: string; snapshot_at: string; scored_at: string; features?: { cash_coverage: number; share_coverage: number; hours_remaining: number; resources_sufficient_at_snapshot?: boolean; explanation_method?: string; outside_training_range?: string[]; factors?: { feature: string; direction: string; reference_value?: number; risk_difference_percentage_points?: number }[]; evaluation?: { roc_auc: number; brier_score: number } } }
-type Timeline = { attempts: Attempt[]; scores: Score[] }
+type Timeline = { attempts: Attempt[]; scores: Score[]; scoring?: { status: string; reason?: string } }
 type Batch = { id: string; kind: string; balanced: boolean; cash_entries: number; securities_entries: number }
 type Report = { balances: { account_id: string; asset: string; balance: number; journal_balance: number; matches: boolean }[]; batches: Batch[] }
 type Capabilities = { can_settle: boolean; can_fund: boolean; can_read: boolean }
@@ -52,6 +53,8 @@ function App() {
     return () => window.removeEventListener('hashchange', syncPage)
   }, [])
   const [session, setSession] = useState<Session | null>(null)
+  const [creationPairs, setCreationPairs] = useState<CreationPair[]>([])
+  const [creating, setCreating] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -86,7 +89,7 @@ function App() {
       if (activeUser.current !== (next?.user.id || null)) {
         activeUser.current = next?.user.id || null
         loadVersion.current += 1
-        setCapabilities(null); setTrades([]); setAccounts([]); setTimeline({ attempts: [], scores: [] })
+        setCreationPairs([]); setCreating(false); setCapabilities(null); setTrades([]); setAccounts([]); setTimeline({ attempts: [], scores: [] })
         setReport({ balances: [], batches: [] }); setSelected(''); setAccountId(''); setPage(0); setTab('desk'); setNotice(''); setError(''); setSettlementAnim(null)
       }
       setSession(next)
@@ -152,6 +155,19 @@ function App() {
       if (version === loadVersion.current) setLoading(false)
     }
   }
+  useEffect(() => {
+    let active = true
+    if (session) api<{pairs: CreationPair[]}>('/trade-options').then(r => { if (active) setCreationPairs(r.pairs) }).catch(() => { if (active) setCreationPairs([]) })
+    return () => { active = false }
+  }, [session?.user.id])
+  useEffect(() => {
+    if (!session || !selected || timeline.scoring?.status !== 'pending') return
+    let active = true
+    const timer = window.setInterval(() => {
+      api<Timeline>('/trades/'+selected+'/timeline').then(r=>{if(active) setTimeline(r)}).catch(()=>{})
+    },5000)
+    return () => { active=false; window.clearInterval(timer) }
+  },[session?.user.id,selected,timeline.scoring?.status])
   useEffect(() => { if (session) refresh().catch(e => setError(e.message)) }, [session?.user.id, page])
   useEffect(() => {
     let active = true
@@ -256,6 +272,15 @@ function App() {
           )}
         </div>
 
+        {session && creationPairs.length > 0 && !creating && <BrutalButton onClick={() => setCreating(true)}>Create trade</BrutalButton>}
+        {session && creating && <CreateTrade pairs={creationPairs} actor={session.user.id} cancel={()=>setCreating(false)} submit={async body=>{
+          const result = await api<{trade_id:string}>('/trades',body)
+          await refresh()
+          const created = await api<Trade>('/trades/'+result.trade_id)
+          setTrades(previous=>[created,...previous.filter(t=>t.id!==created.id)].slice(0,50))
+          setSelected(result.trade_id); setTab('desk'); setCreating(false)
+          setNotice('Trade created. Advisory scoring queued. Reference: '+result.trade_id)
+        }} />}
         {error && <div role="alert" className="message error">{error}</div>}
         {notice && <div role="status" className="message success">{notice}</div>}
 
@@ -433,7 +458,11 @@ function App() {
                           {timeline.scores[0] ? (
                             <RiskAssessment score={timeline.scores[0]} trade={trade} />
                           ) : (
-                            <p className="muted">No score recorded. Settlement remains available.</p>
+                            <div><p className="muted">Scoring: {timeline.scoring?.status || 'unavailable'}. {timeline.scoring?.reason || 'No score recorded.'} Settlement remains available.</p>
+                            {trade.can_settle && trade.status === 'open' && timeline.scoring?.status !== 'pending' && <BrutalButton variant="secondary" disabled={busy} onClick={()=>run(async()=>{
+                              await api('/trades/'+trade.id+'/score',{request_id:crypto.randomUUID()})
+                              setTimeline(await api<Timeline>('/trades/'+trade.id+'/timeline'))
+                            })}>Retry scoring</BrutalButton>}</div>
                           )}
                           <h3>Activity timeline</h3>
                           {timeline.attempts.length ? (

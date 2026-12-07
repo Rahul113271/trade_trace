@@ -1175,3 +1175,7 @@ footer {
     transform: none !important;
   }
 }
+
+.create-trade { padding: 26px; margin: 24px 0; }
+.create-trade fieldset { border: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 16px; }
+.create-actions { display: flex; gap: 14px; }
