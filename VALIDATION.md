@@ -1,3 +1,17 @@
+## 7 December 2026: trade creation release
+
+- Full backend suite: **103 passed, zero skipped**, 303.91 seconds on local PostgreSQL 17. This is one complete run, not a sum of runs.
+- Frontend: 3 tests, TypeScript and production build passed. Python correctness lint and whitespace checks passed.
+- GitHub Actions [run 47779651164](https://github.com/Rahul113271/trade_trace/actions/runs/47779651164) succeeded for application commit `6071046`.
+- Render deploy `dep-dcb6pde8bjmc73cdh03g` is live and Vercel `dpl_EQagkyXqNNUkXLAhaJDV3HTsXNTk` is READY for that commit.
+- Applied the additive creation migration: existing 27 journal entries and 9 batches were preserved. All 15 private tables have enabled and forced RLS. The app, creator and scorer roles are neither superusers nor BYPASSRLS roles.
+- Signed in through the public browser as operator, funding operator and auditor. Operator created **Trade E - complete workflow**, UUID `892636fa-d7b6-461e-8743-d0e545a49f11`, for one ACME share at INR 1,000.
+- Created at 13:53:12 IST; automatically scored at 13:53:15 IST on 7 December, before its deadline. The stored synthetic v3 probability is 0.054704584 (5.5% displayed).
+- Settlement committed at 13:53:39 IST, batch `33c3c954-c660-4ee6-91f1-562a00d50b4b`. Independent hosted SQL confirmed exactly one settlement batch, two INR entries netting zero and two ACME entries netting zero. Browser reconciliation balances matched.
+- Trade E already had sufficient resources, so no additional live funding was needed. The automated API integration test separately covers creation, scoring, shortfall, funding, retry and reconciliation.
+- Funding role has no creation control; auditor can read E's score, history and reconciliation and has no create/fund/settle controls. Backend tests verify denial independently of hidden buttons.
+- Paid scoring cron remains disabled. The separate-credential scoring thread runs while the free Render web service is awake; sleep pauses queued work until startup. Scores remain advisory and based on synthetic data.
+
 > Update: 6 December 2026 live acceptance PASSED. Separate operator, funding
 > operator and auditor password sign-ins succeeded on the canonical Vercel site.
 > Funding posted INR 998.90; operator settled Trade D for INR 1,000 / one ACME.
