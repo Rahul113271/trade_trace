@@ -14,6 +14,7 @@ import { SettlementAnimation, type SettlementAnimState } from './components/Sett
 import { StatTile } from './components/StatTile'
 import { StatusSticker } from './components/StatusSticker'
 import { Tilt3D } from './components/Tilt3D'
+import { LandingPage } from './components/LandingPage'
 import { HeroStaticFallback } from './components/3d/HeroStaticFallback'
 
 const HeroLedgerScene = lazy(() => import('./components/3d/HeroLedgerScene'))
@@ -44,6 +45,12 @@ function renewSession() {
 }
 
 function App() {
+  const [publicPage, setPublicPage] = useState(() => window.location.hash === '#login' ? 'login' : 'home')
+  useEffect(() => {
+    const syncPage = () => setPublicPage(window.location.hash === '#login' ? 'login' : 'home')
+    window.addEventListener('hashchange', syncPage)
+    return () => window.removeEventListener('hashchange', syncPage)
+  }, [])
   const [session, setSession] = useState<Session | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -191,6 +198,8 @@ function App() {
   const balanceStatus = report.balances.length ? (report.balances.every(b => b.matches) ? 'Matched' : 'Review') : 'No data'
   const balanceAccent = report.balances.length ? (report.balances.every(b => b.matches) ? 'green' : 'red') : 'yellow'
 
+  if (!session && publicPage === 'home') return <LandingPage />
+
   return (
     <div className="app">
       <aside>
@@ -239,7 +248,7 @@ function App() {
         </header>
 
         <div className="intro">
-          <p>Follow the trade. Verify the movement.</p>
+          <p>{!session ? <a href="#home">← Back to overview</a> : 'Follow the trade. Verify the movement.'}</p>
           {session && (
             <BrutalButton variant="secondary" disabled={busy || loading} onClick={() => run(refresh)}>
               <RefreshCw size={15} /> {loading ? 'Loading…' : 'Refresh'}
