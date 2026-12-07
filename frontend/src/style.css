@@ -1179,3 +1179,12 @@ footer {
 .create-trade { padding: 26px; margin: 24px 0; }
 .create-trade fieldset { border: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 16px; }
 .create-actions { display: flex; gap: 14px; }
+
+.intake-panel { margin-top: 24px; padding: 24px; }
+.intake-panel details { margin-top: 20px; }
+.table-scroll { overflow-x: auto; }
+.intake-panel td, .intake-panel th { padding: 12px; text-align: left; overflow-wrap: anywhere; }
+.csv-dialog { max-width: min(760px, 90vw); max-height: 85vh; overflow: auto; padding: 28px; border: 3px solid #162337; color: #162337; background: white; }
+.csv-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+.csv-dialog code { white-space: normal; overflow-wrap: anywhere; }
+.csv-dialog input[type=checkbox] { width: auto; display: inline; }

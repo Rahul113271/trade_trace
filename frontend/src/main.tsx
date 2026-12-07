@@ -14,7 +14,9 @@ import { SettlementAnimation, type SettlementAnimState } from './components/Sett
 import { StatTile } from './components/StatTile'
 import { StatusSticker } from './components/StatusSticker'
 import { Tilt3D } from './components/Tilt3D'
-import { CreateTrade, type CreationPair } from './components/CreateTrade'
+import { RegisterTrade, type CreationPair } from './components/RegisterTrade'
+import { FeedPanel } from './components/FeedPanel'
+import type { Security } from './intake'
 import { LandingPage } from './components/LandingPage'
 import { HeroStaticFallback } from './components/3d/HeroStaticFallback'
 
@@ -25,11 +27,11 @@ const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 const configured = Boolean(url && key && !url.includes('YOUR-PROJECT'))
 const supabase = configured ? createClient(url, key, { auth: authOptions(sessionStorage) }) : null
 const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
-type Trade = { id: string; label: string; buyer: string; seller: string; symbol: string; quantity: number; price_paise: number; deadline: string; status: string; can_settle: boolean }
+type Trade = { id: string; label: string; buyer: string; seller: string; symbol: string; quantity: number; price_paise: number; deadline: string; status: string; can_settle: boolean; intake_state?: string; created_by?: string; checker_required?: boolean; settled_by?: string }
 type Account = { id: string; name: string; cash_paise: number; can_fund: boolean }
 type Attempt = { id: number; outcome: string; created_at: string; cash_shortfall_paise: number; shares_shortfall: number; request_id: string; batch_id: string | null }
 type Score = { id: number; probability: number; model_version: string; snapshot_at: string; scored_at: string; features?: { cash_coverage: number; share_coverage: number; hours_remaining: number; resources_sufficient_at_snapshot?: boolean; explanation_method?: string; outside_training_range?: string[]; factors?: { feature: string; direction: string; reference_value?: number; risk_difference_percentage_points?: number }[]; evaluation?: { roc_auc: number; brier_score: number } } }
-type Timeline = { attempts: Attempt[]; scores: Score[]; scoring?: { status: string; reason?: string } }
+type Timeline = { events?: {id:number; state:string; actor:string; created_at:string}[]; attempts: Attempt[]; scores: Score[]; scoring?: { status: string; reason?: string } }
 type Batch = { id: string; kind: string; balanced: boolean; cash_entries: number; securities_entries: number }
 type Report = { balances: { account_id: string; asset: string; balance: number; journal_balance: number; matches: boolean }[]; batches: Batch[] }
 type Capabilities = { can_settle: boolean; can_fund: boolean; can_read: boolean }
@@ -54,6 +56,7 @@ function App() {
   }, [])
   const [session, setSession] = useState<Session | null>(null)
   const [creationPairs, setCreationPairs] = useState<CreationPair[]>([])
+  const [securities, setSecurities] = useState<Security[]>([])
   const [creating, setCreating] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -89,7 +92,7 @@ function App() {
       if (activeUser.current !== (next?.user.id || null)) {
         activeUser.current = next?.user.id || null
         loadVersion.current += 1
-        setCreationPairs([]); setCreating(false); setCapabilities(null); setTrades([]); setAccounts([]); setTimeline({ attempts: [], scores: [] })
+        setCreationPairs([]); setSecurities([]); setCreating(false); setCapabilities(null); setTrades([]); setAccounts([]); setTimeline({ attempts: [], scores: [] })
         setReport({ balances: [], batches: [] }); setSelected(''); setAccountId(''); setPage(0); setTab('desk'); setNotice(''); setError(''); setSettlementAnim(null)
       }
       setSession(next)
@@ -157,7 +160,7 @@ function App() {
   }
   useEffect(() => {
     let active = true
-    if (session) api<{pairs: CreationPair[]}>('/trade-options').then(r => { if (active) setCreationPairs(r.pairs) }).catch(() => { if (active) setCreationPairs([]) })
+    if (session) api<{pairs: CreationPair[]; securities: Security[]}>('/trade-options').then(r => { if (active) { setCreationPairs(r.pairs); setSecurities(r.securities) } }).catch(() => { if (active) setCreationPairs([]) })
     return () => { active = false }
   }, [session?.user.id])
   useEffect(() => {
@@ -272,15 +275,16 @@ function App() {
           )}
         </div>
 
-        {session && creationPairs.length > 0 && !creating && <BrutalButton onClick={() => setCreating(true)}>Create trade</BrutalButton>}
-        {session && creating && <CreateTrade pairs={creationPairs} actor={session.user.id} cancel={()=>setCreating(false)} submit={async body=>{
+        {session && creationPairs.length > 0 && !creating && <BrutalButton onClick={() => setCreating(true)}>Register executed trade</BrutalButton>}
+        {session && creating && <RegisterTrade pairs={creationPairs} securities={securities} actor={session.user.id} cancel={()=>setCreating(false)} submit={async body=>{
           const result = await api<{trade_id:string}>('/trades',body)
           await refresh()
           const created = await api<Trade>('/trades/'+result.trade_id)
           setTrades(previous=>[created,...previous.filter(t=>t.id!==created.id)].slice(0,50))
           setSelected(result.trade_id); setTab('desk'); setCreating(false)
-          setNotice('Trade created. Advisory scoring queued. Reference: '+result.trade_id)
+          setNotice('Executed trade registered. Validate it before settlement. Advisory scoring queued. Reference: '+result.trade_id)
         }} />}
+        {session && creationPairs.length > 0 && tab === 'desk' && <FeedPanel key={session.user.id} actor={session.user.id} pairs={creationPairs} securities={securities} api={api} updated={refresh} />}
         {error && <div role="alert" className="message error">{error}</div>}
         {notice && <div role="status" className="message success">{notice}</div>}
 
@@ -377,7 +381,7 @@ function App() {
                               <small>{t.quantity} × {t.symbol}</small>
                             </td>
                             <td className="mono">{money(t.quantity * t.price_paise)}</td>
-                            <td><StatusSticker status={t.status} /></td>
+                            <td><StatusSticker status={t.intake_state || t.status} /></td>
                             <td>
                               <button className="text-button" onClick={() => setSelected(t.id)}>Review</button>
                             </td>
@@ -441,14 +445,19 @@ function App() {
                           </div>
                           <dl>
                             <div><dt>Deadline</dt><dd>{date(trade.deadline)}</dd></div>
-                            <div><dt>Status</dt><dd><StatusSticker status={trade.status} /></dd></div>
+                            <div><dt>Status</dt><dd><StatusSticker status={trade.intake_state || trade.status} /></dd></div>
                           </dl>
+                          {trade.intake_state && <p className="muted">{trade.checker_required ? 'Four-eyes required: a different operator must settle this trade.' : 'Four-eyes is not required under the policy recorded at capture; the registering operator may settle after validation.'}</p>}
+                          {trade.checker_required && trade.created_by===session?.user.id && trade.status!=='settled' && <p role="status">You registered this trade. Ask another authorized operator to settle it.</p>}
+                          {trade.can_settle && ['CAPTURED','FAILED'].includes(trade.intake_state || '') && <BrutalButton full disabled={busy} onClick={()=>run(async()=>{
+                            await api('/trades/'+trade.id+'/validate',{request_id:crypto.randomUUID()});await refresh();setTimeline(await api<Timeline>('/trades/'+trade.id+'/timeline'));setNotice('Trade validated. Settlement can now check cash and shares.')
+                          })}>Validate executed trade</BrutalButton>}
                           <SettlementAnimation state={settlementAnim} />
                           {trade.can_settle && (
                             <BrutalButton
                               variant="primary"
                               full
-                              disabled={busy || trade.status === 'settled'}
+                              disabled={busy || trade.status === 'settled' || (!!trade.intake_state && trade.intake_state!=='VALIDATED') || (!!trade.checker_required && trade.created_by===session?.user.id)}
                               onClick={() => run(() => mutation('/trades/' + trade.id + '/settle'))}
                             >
                               {busy ? 'Processing…' : trade.status === 'settled' ? 'Settlement committed' : 'Attempt settlement'}
@@ -458,13 +467,15 @@ function App() {
                           {timeline.scores[0] ? (
                             <RiskAssessment score={timeline.scores[0]} trade={trade} />
                           ) : (
-                            <div><p className="muted">Scoring: {timeline.scoring?.status || 'unavailable'}. {timeline.scoring?.reason || 'No score recorded.'} Settlement remains available.</p>
+                            <div><p className="muted">Scoring: {timeline.scoring?.status || 'unavailable'}. {timeline.scoring?.reason || 'No score recorded.'} Scoring does not block settlement; validation and resource checks still apply.</p>
                             {trade.can_settle && trade.status === 'open' && timeline.scoring?.status !== 'pending' && <BrutalButton variant="secondary" disabled={busy} onClick={()=>run(async()=>{
                               await api('/trades/'+trade.id+'/score',{request_id:crypto.randomUUID()})
                               setTimeline(await api<Timeline>('/trades/'+trade.id+'/timeline'))
                             })}>Retry scoring</BrutalButton>}</div>
                           )}
-                          <h3>Activity timeline</h3>
+                          <h3>Trade lifecycle</h3>
+                          {timeline.events?.length ? <ol className="timeline">{timeline.events.map(e=><li key={e.id}><strong>{e.state}</strong><small>{date(e.created_at)}</small><small>Actor: {e.actor}</small></li>)}</ol> : <p className="muted">Legacy record: captured before explicit review was introduced.</p>}
+                          <h3>Settlement attempts</h3>
                           {timeline.attempts.length ? (
                             <ol className="timeline">
                               {timeline.attempts.map(a => (
@@ -552,7 +563,7 @@ function App() {
           )}
         </AnimatePresence>
 
-        <footer>TradeTrace <span>Secure settlement, visible at every step.</span></footer>
+        <footer>TradeTrace <span>Securities names are real for realism; prices and positions are simulated. No real money, no live market data.</span></footer>
       </main>
     </div>
   )
