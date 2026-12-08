@@ -189,7 +189,7 @@ CI runs lint, backend/database/migration/restore tests, frontend refresh tests,
 TypeScript, production build and Docker builds.
 
 - Baseline: **55 backend tests passed** before changes.
-- Latest full regression: **103 passed, zero skipped**. Upgrade/scenario
+- Latest full regression: **132 passed, zero skipped**. Upgrade/scenario
   checks are recorded in [VALIDATION.md](VALIDATION.md).
 - **100 simultaneous database clients:** 80 settlements, 20 shortfalls, zero
   overspends; 80 retries produced zero duplicate batches. Local elapsed 13.716 s,

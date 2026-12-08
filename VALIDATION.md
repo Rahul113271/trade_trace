@@ -1,3 +1,12 @@
+## 8 December 2026: executed-trade intake candidate
+
+- Local browser: registered Local intake acceptance (9504414d-485e-4da8-a84a-ada3e014df50), observed CAPTURED, automatic synthetic v3 score (6.4%), explicit VALIDATED, then SETTLED. Batch a6a5354d-24a4-488f-8bd6-81914f17bd57 had two cash and two securities entries and matched reconciliation.
+- Local feed: 3 accepted, 1 duplicate, 2 rejected; replay accepted zero new trades.
+- Full backend regression: **132 passed, zero skipped**, 735.74 seconds. Afterward, a hosted migration permission difference was fixed and both upgrade tests passed using a non-superuser migration administrator; this targeted run is not added to the full-suite count.
+- Four new provisioning tests passed in 48.73 seconds. They cover append-only inventory provisioning/replay, two-operator inventory, an operator without existing trades, and denial of an out-of-scope audit reference.
+- Frontend: 5 tests, TypeScript and production build passed. Python correctness lint passed. Existing animation dependency and bundle-size warnings remain.
+- Hosted release and four-eyes browser acceptance remain pending; the above browser evidence uses the isolated local demo database.
+
 ## 7 December 2026: trade creation release
 
 - Full backend suite: **103 passed, zero skipped**, 303.91 seconds on local PostgreSQL 17. This is one complete run, not a sum of runs.

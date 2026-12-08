@@ -1,4 +1,6 @@
 -- Additive intake boundary. Historical trades and posted entries are unchanged.
+-- Non-superuser migration administrators require this for ownership transfers.
+GRANT CREATE ON SCHEMA private TO tt_creator;
 CREATE TABLE private.securities (
  symbol text PRIMARY KEY CHECK(symbol ~ '^[A-Z][A-Z0-9.]{0,15}$' AND symbol<>'INR'),
  name text NOT NULL, exchange text NOT NULL, isin text,
@@ -301,3 +303,5 @@ ALTER FUNCTION private.log_ingestion(text,text,uuid,text,text,text) OWNER TO tt_
 ALTER FUNCTION private.ingest_trade(text,text,jsonb) OWNER TO tt_creator;
 REVOKE ALL ON FUNCTION private.log_ingestion(text,text,uuid,text,text,text),private.ingest_trade(text,text,jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.log_ingestion(text,text,uuid,text,text,text),private.ingest_trade(text,text,jsonb) TO tt_app;
+
+REVOKE CREATE ON SCHEMA private FROM tt_creator;
