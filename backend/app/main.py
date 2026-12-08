@@ -234,7 +234,7 @@ def dashboard(user: Actor, limit: int = Query(50, ge=1, le=100), offset: int = Q
     # connections. Capabilities come from scoped database views, not email names.
     with connection(user) as conn:
         capabilities = conn.execute('''SELECT
-            EXISTS(SELECT 1 FROM private.trade_view WHERE can_settle) AS can_settle,
+            (EXISTS(SELECT 1 FROM private.trade_view WHERE can_settle) OR jsonb_array_length(private.creation_options())>0) AS can_settle,
             EXISTS(SELECT 1 FROM private.account_view WHERE can_fund) AS can_fund,
             (EXISTS(SELECT 1 FROM private.trade_view) OR EXISTS(SELECT 1 FROM private.account_view)) AS can_read''').fetchone()
         trades = conn.execute(TRADE_SELECT+' ORDER BY t.deadline,t.id LIMIT %s OFFSET %s', (limit, offset)).fetchall()

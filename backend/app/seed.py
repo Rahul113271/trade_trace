@@ -36,6 +36,9 @@ def seed(conn, operator, funder, auditor, checker=None):
         grants += [(auditor, 'read', resource) for resource in [RESERVE, EQUITY]]
         cur.executemany('INSERT INTO private.permissions VALUES(%s,%s,%s) ON CONFLICT DO NOTHING', grants)
     if checker is not None:
+        for (symbol,) in conn.execute("SELECT symbol FROM private.securities WHERE active AND NOT synthetic AND symbol<>'INFY' ORDER BY symbol").fetchall():
+            conn.execute('INSERT INTO private.positions VALUES(%s,%s,0),(%s,%s,1000),(%s,%s,-1000)',(BUYER,symbol,SELLER,symbol,EQUITY,symbol))
+            conn.execute('INSERT INTO private.entries(batch_id,account_id,asset,delta) VALUES(%s,%s,%s,1000),(%s,%s,%s,-1000)',(batch,SELLER,symbol,batch,EQUITY,symbol))
         conn.execute("INSERT INTO private.permissions VALUES(%s,'read',%s),(%s,'read',%s),(%s,'read',%s),(%s,'settle',%s)",(checker,BUYER,checker,SELLER,checker,TRADE_B,checker,TRADE_B))
         conn.execute('INSERT INTO private.creation_scopes VALUES(%s,%s,%s),(%s,%s,%s)',(operator,BUYER,SELLER,checker,BUYER,SELLER))
 

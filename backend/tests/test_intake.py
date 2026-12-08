@@ -103,7 +103,7 @@ def test_illegal_state_and_direct_access_denied(creation_db):
         conn.execute('TRUNCATE private.ingestion_log')
 
 
-def test_duplicate_remains_replayable_after_deadline(creation_db):
+def test_duplicate_remains_replayable_after_reference_policy_change(creation_db):
     request=feed(); first=call(creation_db,OPERATOR,INGEST,request)
     # Actual replay uses the original payload even after the security master changes.
     with psycopg.connect(creation_db) as conn:
