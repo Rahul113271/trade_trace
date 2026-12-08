@@ -1,4 +1,6 @@
-# Create, score and settle
+> Superseded intake terminology and lifecycle: see [executed-trade intake](INTAKE.md). Historical release evidence below is preserved.
+
+# Register, score and settle
 
 ## Audit before implementation
 
@@ -48,7 +50,7 @@ POST /trades accepts label, buyer, seller, symbol, quantity, price_paise, deadli
 POST /trades/{id}/score retries unavailable/failed scoring for an open trade.
 All writes use existing identity checks and database rate limiting.
 
-The form previews INR total, accepts a local deadline and converts it to UTC.
+The registration form previews INR total, accepts a local deadline and converts it to UTC.
 It retains the submitted payload/request ID per actor in tab storage for safe
 retries after a timeout or reload. Changing inputs deliberately starts a new request.
 After successful creation the detail panel opens and polls pending scoring status.

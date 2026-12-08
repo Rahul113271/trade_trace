@@ -38,6 +38,12 @@ erDiagram
   TRADES ||--o{ ATTEMPTS : records
   BATCHES o|--o{ ATTEMPTS : successful_reference
   TRADES ||--o{ SCORES : predictions
+  SECURITIES ||--o{ TRADES : identifies
+  TRADES ||--o| TRADE_INTAKE : review_state
+  TRADES ||--o{ TRADE_EVENTS : state_history
+  TRADES ||--o| EXTERNAL_TRADES : upstream_reference
+  TRADES o|--o{ INGESTION_LOG : received_as
+  TRADES ||--o| SCORING_JOBS : queues
   ACCOUNTS ||--o{ JOURNAL_TOTALS : reconciles
   PERMISSIONS {
     uuid actor PK
@@ -76,16 +82,35 @@ S means assigned-scope SELECT. DELETE is denied for all business roles.
 | scores | S | S | S |
 | requests | Own authorized settlement | Own authorized funding | No business writes |
 | journal_totals | S | S | S |
+| securities | Reference catalogue: S | Reference catalogue: S | Reference catalogue: S |
+| intake_settings | No direct access | No direct access | No direct access |
+| creation_scopes | Own authorized pairs: S | Denied | Denied |
+| creation_requests | Own replay via registration | Denied | Denied |
+| scoring_jobs | Scoped status; retry | Scoped status | Scoped status |
+| trade_intake | S / I: capture / U: validate and settle | S | S |
+| trade_events | S / I: controlled state transitions | S | S |
+| external_trades | Scoped dedup via intake function | Denied | Denied |
+| ingestion_log | Own attempts and scoped accepted records | Scoped accepted records: S | Scoped accepted records: S |
 | write_limits | Own operational counter | Own operational counter | Own operational counter |
 
 Model and integrity functions use separate non-login roles. Scoring cannot settle
 or fund. JWT subject comes from verification, never editable metadata. Database
 credentials remain a trusted-server boundary. [Policy details](docs/DATABASE.md).
 
-## Trade creation
+## Register executed trades
 
-Operators with an explicitly provisioned account pair can use **Create trade**.
-The new trade opens in the detail panel and advisory scoring is queued automatically.
+Manual capture simulates the upstream broker/exchange feed; TradeTrace handles the post-trade settlement workflow.
+
+Operators with an explicitly provisioned account pair use **Register executed trade**.
+Record an already-agreed trade for settlement. This does not place a market order.
+The captured trade opens in the detail panel and advisory scoring is queued automatically.
+Validate it before settlement. A resource shortfall moves it to FAILED; revalidate
+after resolving it. At or above INR 5,00,000, a different operator must settle.
+Use **Simulate incoming feed** or **Import CSV** to demonstrate deduplication and
+per-row rejections. [Intake design, limits and interview notes](docs/INTAKE.md).
+
+Securities names are real for realism; prices and positions are simulated.
+No real money, no live market data.
 Scoring runs while the web service is awake, using a separate database credential;
 paid cron stays disabled. Missing scoring never blocks settlement.
 
@@ -93,11 +118,11 @@ See [creation permissions, policy matrix, setup and queue design](docs/TRADE_CRE
 
 ## Demonstration
 
-1. Score an open trade before its deadline with the independent worker.
+1. Register an executed INFY trade (10 shares at illustrative INR 1,000), or import a simulated feed. Validate it; advisory scoring runs independently.
 2. Attempt a ₹10,000 trade with ₹8,000 available: record the ₹2,000 shortfall,
    leave the trade open, and post no transfer.
 3. As funding operator, transfer ₹2,000 from the simulation reserve.
-4. As operator, retry: commit two cash entries and two securities entries atomically.
+4. As operator, revalidate and retry: commit two cash entries and two securities entries atomically.
 5. Replay the request: return the existing settlement reference.
 6. As auditor, inspect the timeline and reconcile balances with the journal.
 

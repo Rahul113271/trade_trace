@@ -20,7 +20,7 @@ export function LandingPage() {
           </div>
           <div className="landing-demo" aria-label="Illustrative settlement example, not live account data">
             <div className="landing-demo-top"><span>THE SETTLEMENT TRAIL</span><span>ILLUSTRATION / 01</span></div>
-            <div className="landing-ticket"><span>ACME · 10 SHARES</span><strong>₹10,000<span>.00</span></strong><div><span>Buyer → Seller</span><span className="landing-stamp">SETTLED <Check size={16} /></span></div></div>
+            <div className="landing-ticket"><span>INFY · 10 SHARES</span><strong>₹10,000<span>.00</span></strong><div><span>Buyer → Seller</span><span className="landing-stamp">SETTLED <Check size={16} /></span></div></div>
             <ol className="landing-trail"><li><span>01</span><div><strong>Spot the shortfall</strong><p>₹8,000 available. ₹2,000 still needed.</p></div></li><li><span>02</span><div><strong>Resolve the funding</strong><p>An authorized funding operator adds ₹2,000.</p></div></li><li><span>03</span><div><strong>Settle. Then verify.</strong><p>Cash and shares move in one balanced batch.</p></div></li></ol>
             <div className="landing-demo-bottom"><ShieldCheck size={18} /> TWO CASH ENTRIES. TWO SHARE ENTRIES.</div>
           </div>

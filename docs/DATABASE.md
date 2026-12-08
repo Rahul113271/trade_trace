@@ -22,12 +22,21 @@ dash = deny. DELETE is denied for every business role.
 | requests | S / I / U: own authorized settlement | S / I / U: own authorized funding | No business writes |
 | write_limits | Own counter via limiter only | Own counter via limiter only | Own counter via limiter only |
 | journal_totals | S | S | S |
+| securities | Reference catalogue: S | Reference catalogue: S | Reference catalogue: S |
+| intake_settings | No direct access | No direct access | No direct access |
+| creation_scopes | Own authorized pairs: S | Denied | Denied |
+| creation_requests | Own replay via registration | Denied | Denied |
+| scoring_jobs | Scoped status; retry | Scoped status | Scoped status |
+| trade_intake | S / I: capture / U: validate and settle | S | S |
+| trade_events | S / I: controlled state transitions | S | S |
+| external_trades | Scoped dedup via intake function | Denied | Denied |
+| ingestion_log | Own attempts and scoped accepted records | Scoped accepted records: S | Scoped accepted records: S |
 
 The limiter is operational bookkeeping; a denied write still consumes rate capacity.
 It does not give auditors business-write permission. Views can be narrower than
 internal policies: reserve access needed for posting is not exposed to a funder
-without an explicit read grant. There are no policies for creating/deleting trades,
-changing permissions, deleting batches or mutating ledger entries through the app.
+without an explicit read grant. Registration functions create scoped trades and grants. There is no direct-table
+write access, permission editor, trade deletion or posted-ledger mutation API.
 
 `tt_model` owns the feature view and score-save function, with SELECT on feature
 source tables and INSERT on scores only. `tt_scorer` can only use that view/function.
