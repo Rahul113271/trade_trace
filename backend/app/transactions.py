@@ -1,6 +1,8 @@
 """Replay only complete transactions that PostgreSQL conclusively aborted."""
+
 import random
 import time
+
 import psycopg
 
 
@@ -20,4 +22,4 @@ def run_transaction(open_connection, operation, attempts=3):
         except (psycopg.errors.SerializationFailure, psycopg.errors.DeadlockDetected):
             if attempt == attempts - 1:
                 raise
-            time.sleep(random.uniform(.01, .03) * 2**attempt)
+            time.sleep(random.uniform(0.01, 0.03) * 2**attempt)

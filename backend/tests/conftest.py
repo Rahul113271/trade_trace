@@ -1,10 +1,11 @@
 import os
 from pathlib import Path
 from uuid import UUID
+
 import psycopg
 import pytest
-from app.seed import seed
 from app.migrations import migrate
+from app.seed import seed
 
 OPERATOR = UUID('30000000-0000-0000-0000-000000000001')
 FUNDER = UUID('30000000-0000-0000-0000-000000000002')
@@ -19,6 +20,7 @@ def db():
         pytest.skip('TEST_DATABASE_URL must point to a disposable database')
     # Refuse a production-looking DB. Schema is reset for every integration test.
     from psycopg.conninfo import conninfo_to_dict
+
     if not conninfo_to_dict(url).get('dbname', '').endswith('_test'):
         raise RuntimeError('Test database name must end with _test')
     with psycopg.connect(url, autocommit=True) as conn:

@@ -2,10 +2,12 @@
 Separate database credential; no settlement/funding permissions.
 Each job and its score commit together. Crashes leave the job pending.
 """
+
 import hashlib
 import logging
 import os
 from pathlib import Path
+
 import psycopg
 from psycopg.types.json import Jsonb
 
@@ -14,8 +16,10 @@ logger = logging.getLogger('tradetrace')
 
 def process_jobs(limit=10):
     # Heavy ML imports stay off the request path and are skipped when disabled.
-    from .scoring import predict
     import joblib
+
+    from .scoring import predict
+
     artifact = None
     try:
         path = Path(os.environ['MODEL_PATH'])
@@ -36,8 +40,16 @@ def process_jobs(limit=10):
                 try:
                     with conn.transaction():
                         probability, details = predict(artifact, job['snapshot'])
-                        conn.execute('SELECT private.save_score(%s,%s,%s,%s,%s)',
-                            (job['trade_id'], probability, artifact['version'], job['snapshot']['snapshot_at'], Jsonb(details)))
+                        conn.execute(
+                            'SELECT private.save_score(%s,%s,%s,%s,%s)',
+                            (
+                                job['trade_id'],
+                                probability,
+                                artifact['version'],
+                                job['snapshot']['snapshot_at'],
+                                Jsonb(details),
+                            ),
+                        )
                     status = 'scored'
                 except Exception:
                     # No model internals, SQL or credentials in errors presented to users.

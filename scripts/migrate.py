@@ -1,7 +1,9 @@
 """Apply reviewed forward migrations; never reads the application's .env."""
+
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
+
 import psycopg
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))

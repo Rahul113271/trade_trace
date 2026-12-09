@@ -1,10 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import uuid4
+
 import psycopg
 import pytest
-from app.seed import BUYER, SELLER, TRADE_B
-from conftest import OPERATOR, FUNDER, AUDITOR, OUTSIDER, call
+from app.seed import BUYER, TRADE_B
+from conftest import AUDITOR, FUNDER, OPERATOR, OUTSIDER, call
 
 pytestmark = pytest.mark.integration
 
@@ -20,8 +21,18 @@ def settle(db, trade=TRADE_B, rid=None):
 def assert_reconciled(db):
     with psycopg.connect(db) as conn:
         conn.execute("SELECT set_config('app.actor',%s,true)", (str(AUDITOR),))
-        assert conn.execute('SELECT count(*) FROM private.reconciliation_view WHERE balance<>journal_balance').fetchone()[0] == 0
-        assert conn.execute('SELECT count(*) FROM (SELECT batch_id,asset FROM private.entries GROUP BY batch_id,asset HAVING sum(delta)<>0) x').fetchone()[0] == 0
+        assert (
+            conn.execute('SELECT count(*) FROM private.reconciliation_view WHERE balance<>journal_balance').fetchone()[
+                0
+            ]
+            == 0
+        )
+        assert (
+            conn.execute(
+                'SELECT count(*) FROM (SELECT batch_id,asset FROM private.entries GROUP BY batch_id,asset HAVING sum(delta)<>0) x'
+            ).fetchone()[0]
+            == 0
+        )
 
 
 def test_shortfall_funding_and_same_trade_concurrent_retries(db):
@@ -33,15 +44,20 @@ def test_shortfall_funding_and_same_trade_concurrent_retries(db):
     fund(db)
     assert settle(db, rid=rid) == failed  # new attempt requires a new key
     barrier = Barrier(2)
+
     def retry(_):
         barrier.wait()
         return settle(db)
+
     with ThreadPoolExecutor(2) as pool:
         a, b = list(pool.map(retry, range(2)))
     assert a == b and a['status'] == 'settled'
     with psycopg.connect(db) as conn:
-        assert conn.execute("SELECT count(*) FROM private.batches WHERE trade_id=%s", (TRADE_B,)).fetchone()[0] == 1
-        assert conn.execute("SELECT asset,count(*) FROM private.entries WHERE batch_id=%s GROUP BY asset ORDER BY asset", (a['batch_id'],)).fetchall() == [('INFY', 2), ('INR', 2)]
+        assert conn.execute('SELECT count(*) FROM private.batches WHERE trade_id=%s', (TRADE_B,)).fetchone()[0] == 1
+        assert conn.execute(
+            'SELECT asset,count(*) FROM private.entries WHERE batch_id=%s GROUP BY asset ORDER BY asset',
+            (a['batch_id'],),
+        ).fetchall() == [('INFY', 2), ('INR', 2)]
     assert_reconciled(db)
 
 
@@ -71,12 +87,17 @@ def test_two_trades_cannot_overspend_shared_buyer(db):
     fund(db)
     other = uuid4()
     with psycopg.connect(db) as conn:
-        conn.execute("INSERT INTO private.trades SELECT %s,'Trade C',buyer,seller,symbol,quantity,price_paise,deadline,'open' FROM private.trades WHERE id=%s", (other, TRADE_B))
+        conn.execute(
+            "INSERT INTO private.trades SELECT %s,'Trade C',buyer,seller,symbol,quantity,price_paise,deadline,'open' FROM private.trades WHERE id=%s",
+            (other, TRADE_B),
+        )
         conn.execute("INSERT INTO private.permissions VALUES(%s,'settle',%s)", (OPERATOR, other))
     barrier = Barrier(2)
+
     def retry(tid):
         barrier.wait()
         return settle(db, tid)['status']
+
     with ThreadPoolExecutor(2) as pool:
         results = list(pool.map(retry, [TRADE_B, other]))
     assert sorted(results) == ['insufficient_resources', 'settled']
@@ -88,7 +109,9 @@ def test_forced_mid_posting_error_rolls_back_everything(db):
     with psycopg.connect(db) as conn:
         conn.execute("""CREATE FUNCTION private.force_failure() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN IF NEW.asset='INFY' THEN RAISE EXCEPTION 'forced failure'; END IF; RETURN NEW; END $$""")
-        conn.execute('CREATE TRIGGER injected_failure BEFORE INSERT ON private.entries FOR EACH ROW EXECUTE FUNCTION private.force_failure()')
+        conn.execute(
+            'CREATE TRIGGER injected_failure BEFORE INSERT ON private.entries FOR EACH ROW EXECUTE FUNCTION private.force_failure()'
+        )
     with pytest.raises(psycopg.errors.RaiseException):
         settle(db)
     with psycopg.connect(db) as conn:
@@ -98,12 +121,15 @@ def test_forced_mid_posting_error_rolls_back_everything(db):
     assert_reconciled(db)
 
 
-@pytest.mark.parametrize('sql', [
-    "UPDATE private.accounts SET cash_paise=999999",
-    "DELETE FROM private.entries",
-    "INSERT INTO private.permissions VALUES(gen_random_uuid(),'fund',gen_random_uuid())",
-    "SELECT private.begin_request('fund',gen_random_uuid(),'{}'::jsonb)"
-])
+@pytest.mark.parametrize(
+    'sql',
+    [
+        'UPDATE private.accounts SET cash_paise=999999',
+        'DELETE FROM private.entries',
+        "INSERT INTO private.permissions VALUES(gen_random_uuid(),'fund',gen_random_uuid())",
+        "SELECT private.begin_request('fund',gen_random_uuid(),'{}'::jsonb)",
+    ],
+)
 def test_app_cannot_bypass_posting(db, sql):
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         call(db, OPERATOR, sql)
@@ -149,12 +175,11 @@ def test_lock_timeout_rolls_back_request_and_retry_is_safe(db):
     rid = uuid4()
     with psycopg.connect(db) as blocker:
         blocker.execute('SELECT id FROM private.accounts WHERE id=%s FOR UPDATE', (BUYER,))
-        with pytest.raises(psycopg.errors.LockNotAvailable):
-            with psycopg.connect(db) as contender:
-                contender.execute('SET LOCAL ROLE tt_app')
-                contender.execute("SELECT set_config('app.actor',%s,true)", (str(OPERATOR),))
-                contender.execute("SET LOCAL lock_timeout='100ms'")
-                contender.execute('SELECT private.settle(%s,%s)', (TRADE_B, rid))
+        with pytest.raises(psycopg.errors.LockNotAvailable), psycopg.connect(db) as contender:
+            contender.execute('SET LOCAL ROLE tt_app')
+            contender.execute("SELECT set_config('app.actor',%s,true)", (str(OPERATOR),))
+            contender.execute("SET LOCAL lock_timeout='100ms'")
+            contender.execute('SELECT private.settle(%s,%s)', (TRADE_B, rid))
     result = settle(db, rid=rid)
     assert result['status'] == 'settled'
     assert settle(db, rid=rid) == result
@@ -164,9 +189,11 @@ def test_lock_timeout_rolls_back_request_and_retry_is_safe(db):
 def test_concurrent_same_funding_key_posts_once(db):
     rid = uuid4()
     barrier = Barrier(2)
+
     def topup(_):
         barrier.wait()
         return call(db, FUNDER, 'SELECT private.top_up(%s,200000,%s)', (BUYER, rid))
+
     with ThreadPoolExecutor(2) as pool:
         a, b = list(pool.map(topup, range(2)))
     assert a == b
