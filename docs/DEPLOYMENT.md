@@ -97,3 +97,12 @@ until it returns 200. The free Render service may sleep and take 30+ seconds to
 wake up; the initial launch health request timed out before readiness succeeded.
 Do not describe this as an always-on production service. Verify all three real
 role logins and a full settlement before claiming end-to-end hosted readiness.
+
+## Connection pooling (optional)
+
+Set `DB_POOL_MAX` (for example `5`) on the API service to reuse database connections instead of
+opening a new TLS connection per request. Leave it unset or `0` to keep one connection per request.
+Request identity and timeouts are transaction-local, so nothing carries over between pooled requests,
+and prepared statements are disabled so the pool is safe behind Supabase's transaction-mode pooler.
+Keep the value below the database's connection limit, divided by the number of API instances.
+If every pooled connection is busy for 8 seconds, requests return 503 and can be retried with the same request ID.
