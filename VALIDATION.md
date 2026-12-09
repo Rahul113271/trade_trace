@@ -5,7 +5,9 @@
 - Full backend regression: **132 passed, zero skipped**, 735.74 seconds. Afterward, a hosted migration permission difference was fixed and both upgrade tests passed using a non-superuser migration administrator; this targeted run is not added to the full-suite count.
 - Four new provisioning tests passed in 48.73 seconds. They cover append-only inventory provisioning/replay, two-operator inventory, an operator without existing trades, and denial of an out-of-scope audit reference.
 - Frontend: 5 tests, TypeScript and production build passed. Python correctness lint passed. Existing animation dependency and bundle-size warnings remain.
-- Hosted release and four-eyes browser acceptance remain pending; the above browser evidence uses the isolated local demo database.
+- Both intake migrations applied to hosted Supabase. Verified 21 FORCE RLS tables, 13 active securities and one checker scope. Inventory provisioning added 26 entries in one balanced opening batch (57 entries / 11 batches total). The original 31 entries retain digest 4a883f7d62966e3191843c4556830c26.
+- Release commit 859db6f pushed. Vercel deployment dpl_7c7BqykYFvDKrSSwLh2GnVhZ6LyY is READY. Render still reports old commit 6071046 despite auto-deploy enabled; dashboard requires user sign-in. GitHub Actions run 48070578171 was in progress at this checkpoint.
+- Hosted four-eyes acceptance remains pending until the backend release. The browser evidence above uses the isolated local demo database.
 
 ## 7 December 2026: trade creation release
 

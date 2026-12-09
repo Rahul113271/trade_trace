@@ -108,6 +108,8 @@ Validate it before settlement. A resource shortfall moves it to FAILED; revalida
 after resolving it. At or above INR 5,00,000, a different operator must settle.
 Use **Simulate incoming feed** or **Import CSV** to demonstrate deduplication and
 per-row rejections. [Intake design, limits and interview notes](docs/INTAKE.md).
+Try it: `python scripts/make_demo_csv.py` writes `samples/demo_trades.csv` with deadlines
+valid for the next 48 hours (`--errors` adds two invalid rows).
 
 Securities names are real for realism; prices and positions are simulated.
 No real money, no live market data.
@@ -232,7 +234,7 @@ old scores retain their original model versions.
 ## Deployment and project evidence
 
 [Render/Vercel instructions](docs/DEPLOYMENT.md) · [API operations](docs/API.md) ·
-[Initial audit](docs/AUDIT.md) · [Resume bullets](docs/RESUME.md).
+[Initial audit](docs/AUDIT.md) · [Threat model](docs/THREAT_MODEL.md) · [Resume bullets](docs/RESUME.md).
 Live app: https://trade-trace-rahuls-projects-4c38ce0b.vercel.app
 
 GitHub CI passed, including both Docker builds. Public HTTP, readiness and CORS

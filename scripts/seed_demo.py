@@ -1,22 +1,28 @@
 """Seed an empty, migrated demo database using locally stored configuration."""
-from pathlib import Path
+
 import os
 import sys
+from pathlib import Path
 from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
-from dotenv import load_dotenv
 import psycopg
 from app.seed import seed
+from dotenv import load_dotenv
 
 
 def main():
     load_dotenv(ROOT / '.env', override=False)
     connection_url = os.getenv('ADMIN_DATABASE_URL')
     if not connection_url:
-        raise SystemExit('Set ADMIN_DATABASE_URL privately in the root .env before provisioning. Never paste its password into chat.')
-    users = [UUID(os.environ[name]) for name in ['DEMO_OPERATOR_UID', 'DEMO_FUNDER_UID', 'DEMO_AUDITOR_UID', 'DEMO_CHECKER_UID']]
+        raise SystemExit(
+            'Set ADMIN_DATABASE_URL privately in the root .env before provisioning. Never paste its password into chat.'
+        )
+    users = [
+        UUID(os.environ[name])
+        for name in ['DEMO_OPERATOR_UID', 'DEMO_FUNDER_UID', 'DEMO_AUDITOR_UID', 'DEMO_CHECKER_UID']
+    ]
     if len(set(users)) != 4:
         raise SystemExit('Maker operator, checker operator, funding operator and auditor must be distinct users.')
     with psycopg.connect(connection_url, connect_timeout=10) as conn:
